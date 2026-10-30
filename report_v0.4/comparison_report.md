@@ -50,7 +50,7 @@
 
 - mem_handshake_drop template patch: only ['mem_la_write (top-level output, look-ahead memory interface)'] not proven equal (2400 points proven)
 
-## Guarded repair (no LLM key available: controls + template baseline)
+## Guarded repair (LLM not run in v0.4: controls + template baseline)
 - oracle accepted 14/14, lint-broken patch recovered on retry 14/14, no-op rejected 14/14
 - template repair: accepted 9/14, correct on held-out 9, exact 4, overfitting accepted 0; rejections by gate: {'patch_format': 0, 'lint': 0, 'reproducer': 269, 'grow_prefix': 0, 'suite_gate': 5}
 
