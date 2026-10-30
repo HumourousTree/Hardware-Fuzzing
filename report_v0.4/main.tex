@@ -52,7 +52,7 @@ unmodified YosysHQ PicoRV32 the oracle produces no false alarm in \EzMasterMatch
 long-open \code{mem_addr} discrepancy as a presentation-convention gap. The same harness reproduces Cascade's PicoRV32 bug P6
 (CVE-2023-34899) on the commit Cascade evaluated, both with a directed probe and with blind fuzzing in a median of \PSixRandomProgs{}
 programs, and its mutation fuzzer exposes a residual specification deviation on current master: a \code{fence} with a non-zero
-reserved \code{rd} field writes zero to that register. Across \CovSeeds{} seeds per method, constrained-random and coverage-guided mutational fuzzing saturate every reachable RTL line of
+reserved \code{rd} field overwrites that register with an undefined value (zero in simulation). Across \CovSeeds{} seeds per method, constrained-random and coverage-guided mutational fuzzing saturate every reachable RTL line of
 the RV32IM configuration within a few hundred programs; all \UnrLineUnreached{} unreached line points are configuration-dead or outside
 the ISA scope. Blind random fuzzing detects \BugRandomAny{} of the \BugCount{} injected bugs, three tiers from bit-level operator faults to an
 intermittent bus-protocol fault, while one literal mutation from the original brief is equivalent on every valid program. Delta debugging
@@ -177,7 +177,7 @@ match after the patch with no previously passing program failing.
 \begin{table}[t]
 \centering\scriptsize
 \caption{Role-separated workflow boundaries.}\label{tab:roles}
-\begin{tabularx}{\columnwidth}{@{}l X X@{}}
+\begin{tabularx}{\columnwidth}{@{}>{\raggedright\arraybackslash}p{2.0cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X@{}}
 \toprule
 Role & May read & May write\\
 \midrule
@@ -246,12 +246,12 @@ that is equivalent on valid programs (Sec.~\ref{sec:rq3}), so we also add an obs
 intermittent (timing-gated) variant. Interrupt trap flags are unobservable with \code{ENABLE_IRQ=0} and no interrupt model in the
 reference, so an uncleared \code{latched_branch} flag substitutes.
 
-\begin{table}[t]
+\begin{table*}[t]
 \centering\scriptsize
 \caption{E1: bug suite, targeted stimulus, minimisation of the stimulus and localisation (Hit = an offered block contains the edit).}
 \label{tab:e1}
-\resizebox{\columnwidth}{!}{\gen{tab_e1.tex}}
-\end{table}
+\gen{tab_e1.tex}
+\end{table*}
 
 %% =====================================================================
 \section{Experimental Setup}\label{sec:setup}
@@ -267,9 +267,10 @@ method). Between seven and twelve
 processes shared the eight cores, so seconds and per-process throughput in the benchmark tables are measured under load; a separate
 single-process run on the idle machine gives the throughput figure of Sec.~\ref{sec:sota}.
 
-\paragraph*{LLM availability} No LLM key was available in this evaluation environment. LLM generation and LLM repair (pass@$k$) are
-implemented and unit-tested with a scripted model; their measurement is future work, and every LLM-dependent statement below refers to
-the archived 552-iteration Gemini campaign (Run~C) of the previous version.
+\paragraph*{LLM experiments} The LLM-based experiments (target-line generation and LLM repair with pass@$k$) were not run in this
+evaluation. They are implemented and unit-tested with a scripted model, and are scheduled on a free-tier Gemini key under a per-model
+daily request budget, which limits them to small experiments. Every LLM-dependent statement below refers to the archived 552-iteration
+Gemini campaign (Run~C) of the previous version.
 
 %% =====================================================================
 \section{Results}\label{sec:results}
@@ -304,10 +305,15 @@ emits only canonical \code{fence} words, raised no alarm in \FenceRdRandomTotal{
 non-opcode bits, hit a mismatch in \FenceRdMutationDet/\FenceRdMutationRuns{} seeds (median \FenceRdMutationPrograms{} programs), and
 \FenceRdMutationAttributed{} of these first mismatches are a \code{fence} whose reserved \code{rd} field is non-zero. The directed probe
 (Table~\ref{tab:e0}, last column) shows the consequence: after \code{x1=123; fence} with $rd{=}x1$, master holds $x_1{=}0$, i.e.\ the core
-performs an architecturally visible write-back of zero. The unprivileged specification states that base implementations shall ignore
-the reserved \code{rd} and \code{rs1} fields of FENCE. Upstream issue \#293 reported that these fields are decoded and was closed on the
-grounds that decoding them has no side effect; our result shows that it has one. Standard toolchains always emit zero fields, so the
-practical impact is low, but it is a specification deviation that survived the P6 fix and that only a mutational generator found.
+performs an architecturally visible write-back. The RTL explains why: the P6 fix decodes \code{fence} so that it no longer traps, but
+gives it no execution path of its own, so it takes the generic ALU branch, which sets \code{latched_store}; \code{latched_rd} holds the
+instruction's \code{rd} field as for every instruction, and \code{alu_out} keeps its default \code{'bx} because no ALU operation is
+selected. The written value is therefore undefined: Verilator evaluates it as 0, synthesised hardware may produce any value. The
+unprivileged specification states that base implementations shall ignore the reserved \code{rd} and \code{rs1} fields of FENCE.
+Upstream issue \#293 reported that these fields are decoded and was closed on the grounds that decoding them has no side effect; our
+result shows that it has one (the repository has since been archived, so it will not be fixed upstream). Standard toolchains always
+emit zero fields, so the practical impact is low, but it is a specification deviation that survived the P6 fix and that only a
+mutational generator found.
 
 \subsection{RQ2: Coverage, plateaus and efficiency}\label{sec:rq2}
 \begin{figure}[t]
@@ -349,11 +355,11 @@ about 100\,s~\cite{cascade}, and it is the main reason why ChipFuzzer-style cove
 \caption{Programs to first lockstep mismatch per bug and seed (log scale). Triangles: seeds that did not detect the bug within the
 budget (dashed line); the number is the count of such seeds.}\label{fig:ttb}
 \end{figure*}
-\begin{table}[t]
+\begin{table*}[t]
 \centering\scriptsize
 \caption{Time-to-bug, blind fuzzing (no targeted stimulus), ten seeds, budget \BugBudget{} programs.}\label{tab:ttb}
-\resizebox{\columnwidth}{!}{\gen{tab_bugs.tex}}
-\end{table}
+\gen{tab_bugs.tex}
+\end{table*}
 \begin{table}[t]
 \centering\scriptsize
 \caption{Detection latency by tier (median over all detecting runs).}\label{tab:tiers}
@@ -378,12 +384,12 @@ and is slower on the signedness fault in the multiplier (median 52 against 10.5 
 11), because its corpus concentrates on programs that toggled new bits rather than on fresh operand combinations.
 
 \subsection{RQ4: How small do failures get, at what cost?}\label{sec:rq4}
-\begin{table}[t]
+\begin{table*}[t]
 \centering\scriptsize
 \caption{Delta debugging of fuzzer-found failures (medians per bug): static length, slice, flat ddmin, HDD, oracle tests, cycles.}
 \label{tab:hdd}
-\resizebox{\columnwidth}{!}{\gen{tab_hdd.tex}}
-\end{table}
+\gen{tab_hdd.tex}
+\end{table*}
 \begin{figure}[t]
 \centering\figpdf{figures/fig_hdd_tests.pdf}{\columnwidth}
 \caption{Oracle cost of minimisation: simulations used by flat ddmin and by HDD against the length of the failing program.}\label{fig:hdd}
@@ -403,14 +409,14 @@ intermittent store fault); this is consistent with HDD paying off for
 long Cascade-style programs whose failure needs distant state set-up that the slice cannot preload, which we have not evaluated.
 
 \subsection{RQ5: Do the repair gates work, and how far does a non-LLM baseline get?}\label{sec:rq5}
-\begin{table}[t]
+\begin{table*}[t]
 \centering\scriptsize
 \caption{Guarded repair on the \RepBugs{} observable bugs. Controls drive the unchanged pipeline through a scripted model; template
 repair searches generic single-line operators ranked by Ochiai; held-out: 200 unseen random programs $\times$ delays 0 and 3; formal:
 Yosys whole-core equivalence with the golden RTL (ident.\ = textually identical, n.p.\ = not proven; $^\dagger$ refuted by a directed
 witness, $^\ddagger$ differs only at the \code{mem_la_write} output).}\label{tab:repair}
-\resizebox{\columnwidth}{!}{\gen{tab_repair.tex}}
-\end{table}
+\gen{tab_repair.tex}
+\end{table*}
 To evaluate the gates independently of any model we drive the unchanged pipeline (slice, ddmin, localisation, patch parsing, block-range
 check, lint with feedback retries, reproducer, prefix growth) through a scripted stand-in for the LLM client, then apply the campaign's
 acceptance rule (Table~\ref{tab:repair}). The \emph{oracle} returns the golden text of the hunks inside the offered blocks and was accepted
@@ -446,8 +452,8 @@ block's highest score). Choosing the edit, not only the line, is where an LLM is
 
 The archived Gemini campaign (Run~C: \RunCIters{} iterations, five legacy bugs) accepted \RunCRepairs{} patches that together removed all
 five bugs, after ten rolled-back candidates; one accepted patch also removed a bug that the failing signature did not implicate, which
-we attribute to code reading of the conspicuous legacy constants. pass@1/pass@5 with independent samples (\code{harness/repair_eval.py})
-await an LLM key.
+we attribute to code reading of the conspicuous legacy constants. pass@1/pass@5 with independent samples and formal certification
+(\code{harness/repair_eval.py}) have not been measured yet.
 
 \subsection{RQ6: Unified coverage and instruction skew}\label{sec:rq6}
 \begin{table}[t]
@@ -466,7 +472,8 @@ valid programs cannot reach. (iii) The aggregate reverses the RTL ranking: mutat
 (\UniMutationCToggle\% against \UniRandomCToggle\%), but its corpus hits fewer functional bins (\UniMutationCFunc\% against
 \UniRandomCFunc\%), so with equal weights $C_U$ ranks random first (\UniRandomCU\% against \UniMutationCU\%). The reference-side terms
 also lift $C_U$ about 15 points above the RTL components without exercising any more hardware. The only functional bins never hit are
-\UniAlwaysMissing, the signed-overflow corner cases that random operands almost never produce. We therefore report components and use
+\UniAlwaysMissing{} (by no run of any method), i.e.\ instructions our generators never emit; the signed-overflow corner cases were hit by
+some runs but not all. We therefore report components and use
 $C_U$ only for monitoring.
 
 The archived Gemini campaign shows the skew the brief asked about: \MixRunCALUIMM\% of retired instructions were ALU-immediate against
@@ -489,10 +496,10 @@ measurements}: different cores (RocketCore, BOOM, CVA6 versus PicoRV32), coverag
 Verilator line/toggle/branch), budgets (24\,h versus program counts) and references (Spike versus our Python model). Two numbers are
 comparable in kind: our reproduction of Cascade P6 on the same commit, and executed instructions per second as an order of magnitude.
 
-\begin{table}[t]
+\begin{table*}[t]
 \centering\scriptsize
 \caption{Published systems (peer review status as of October 2026).}\label{tab:lit}
-\begin{tabularx}{\columnwidth}{@{}l l X@{}}
+\begin{tabularx}{\textwidth}{@{}l l X@{}}
 \toprule
 System & Venue & Reported result (quoted)\\
 \midrule
@@ -504,7 +511,7 @@ TurboFuzz~\cite{turbofuzz} & arXiv (preprint) & on-SoC fuzzing (XCZU19EG, Rocket
 ChipFuzzer~\cite{chipfuzzer} & arXiv (preprint) & cond.\ coverage +9.1/+1.2/+7.0\,pp (Rocket/BOOM/CVA6, 24\,h); Rocket 89.2\% vs 80.06\% (BMCFuzz); 61.1\% of Encarsia bugs\\
 \bottomrule
 \end{tabularx}
-\end{table}
+\end{table*}
 
 \begin{table}[t]
 \centering\scriptsize
@@ -578,7 +585,7 @@ programs exercise the patched logic.
 \emph{Construct.} RTL coverage counts Verilator points, which differ from the condition coverage of the literature; the functional
 covergroups are our own; $C_U$ depends on weights. Detection means a lockstep mismatch on the RV32IM subset; bugs outside it (CSR,
 interrupts, compressed ISA) are invisible by construction.
-\emph{External.} One small in-order core in one configuration; injected bugs rather than real bugs except P6; results may not transfer to
+\emph{External.} One small in-order core in one configuration; injected bugs rather than real bugs, except P6 and the FENCE deviation; results may not transfer to
 out-of-order cores, where coverage does not saturate.
 \emph{LLM.} No LLM-based result in this paper was re-measured with the current code; the Run~C numbers come from one campaign with a free
 API tier whose model changed during the run.
@@ -599,9 +606,10 @@ suite under the same certification, widening the ISA scope to CSRs so that Casca
 out-of-order core where coverage does not saturate, and Stage~B of the FPGA roadmap.
 
 \section*{Artifact}
+{\sloppy
 Code, compact result logs (\code{results/v0.4}) and the generator of every table and figure: branch \code{v0.4-evaluation} of
-\url{https://github.com/HumourousTree/ml-guided-hardware-fuzzing}; \code{tools/run_full_evaluation.sh} reruns everything and
-\code{tools/compare_literature.py} regenerates \code{paper/generated} and \code{paper/figures}.
+\url{https://github.com/HumourousTree/ml-guided-hardware-fuzzing}; \code{scripts/run_full_evaluation.sh} reruns everything and
+\code{tools/compare_literature.py} regenerates \code{paper/generated} and \code{paper/figures}.\par}
 
 \begin{thebibliography}{99}\footnotesize
 \bibitem{chipfuzzer} K.~Wang, C.~Li, K.~Chang, S.~Cai, Y.~Han, Y.~Wang, ``When fuzzing meets understanding: LLM-driven semantic test
@@ -642,10 +650,10 @@ Code, compact result logs (\code{results/v0.4}) and the generator of every table
 \end{itemize}
 
 \section{Reproducibility}
-\begin{tabular}{@{}l@{}}
+{\scriptsize\begin{tabular}{@{}l@{}}
 \code{python3 tools/fetch_upstream.py --commit ef203c2}\\
-\code{bash tools/run_full_evaluation.sh 7}\\
+\code{bash scripts/run_full_evaluation.sh 7}\\
 \code{python3 -m harness.template_repair --budget 30}\\
 \code{python tools/compare_literature.py}\\
-\end{tabular}
+\end{tabular}}
 \end{document}
