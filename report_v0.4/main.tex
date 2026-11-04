@@ -479,10 +479,42 @@ a ternary collapse; \code{slt_signed_as_unsigned}: a \texttt{\$signed} wrap) the
 records no line coverage for continuous assignments, so those lines cannot be ranked by evidence at all (we let them inherit their
 block's highest score). Choosing the edit, not only the line, is where an LLM is expected to add value.
 
+\paragraph*{LLM repair under certification}
+\begin{table*}[t]
+\centering\scriptsize
+\caption{LLM repair with \texttt{\LlmModel}: pass@$k$ from five independent single-attempt samples per bug, by the gates and after
+formal certification (Yosys equivalence); the blind control withholds all failure information; template = SBFL template repair
+certified (Table~\ref{tab:repair}).}\label{tab:llmrepair}
+\gen{tab_llm_repair.tex}
+\end{table*}
+We ran the unchanged guarded pipeline with \texttt{\LlmModel} as the repair model: five independent single-attempt samples per bug
+(fresh session, no feedback) and one run of the guarded loop with up to three attempts, every accepted patch checked against held-out
+programs and certified formally (Table~\ref{tab:llmrepair}; \LlmInfSamples{} samples, \LlmRepairRequests{} requests). Mean certified
+pass@1 over the \LlmInfBugs{} observable bugs is \LlmInfPassOneCert{} and pass@5 \LlmInfPassFiveCert, identical to the gate-level
+values: \LlmInfGateNotCert{} gate-accepted LLM patches failed certification, whereas \RepTplNotProven{} of the \RepTplAccepted{}
+accepted template patches did. The
+three-attempt loop certified a fix for \LlmFeedbackCert{} of \LlmFeedbackRuns{} bugs. Counting any certified sample or loop, the LLM
+repaired \LlmSolved{} bugs and the template search \TplSolved; \LlmOnly{} were repaired only by the LLM (\LlmOnlyList) and \TplOnly{}
+only by the template search. The LLM thus covers exactly the cases identified above: it picks the right edit on lines with many
+candidate operators, repairs continuous assignments, and on \code{approx_multiplier} removes the injected term instead of producing the
+test-passing but wrong patch of the template search. It fails on \LlmUnsolvedList: for the first, every candidate passed the
+reproducer and growth prefixes but broke other programs and was rejected by the suite gate; the second needs a deleted statement
+restored.
+
+\paragraph*{Reading or reasoning?} An LLM may find an injected fault by reading the code rather than by using the failure. The blind
+control keeps the same candidate blocks, gates and certification but removes the failing instruction, reproducer, discrepancy signature
+and block diagnoses from the prompt. Certified pass@1 drops from \LlmInfPassOneCert{} to \LlmBlindPassOneCert{} overall, but the drop is
+concentrated on the plain mutations: on the \LlmLegacyBugs{} legacy bugs, whose conspicuous constants betray them, it is
+\LlmInfLegacyPassOneCert{} with and \LlmBlindLegacyPassOneCert{} without failure information, whereas on the \LlmPlainBugs{} plain
+mutations it falls from \LlmInfPlainPassOneCert{} to \LlmBlindPlainPassOneCert. This confirms that the earlier Run~C repairs of the legacy
+bugs owe much to code reading, and shows that on unremarkable operator faults the model does use the observed behaviour. Faults that
+are visible in the text (an inverted comparison, a missing \texttt{\$signed}) are repaired blind as well; faults whose wrong line looks
+plausible (a widened signedness mask, a stuck address bit, a dropped write strobe, a re-routed write-back) are repaired only with the
+failure. On \code{beq_inverted} the blind prompt even does better, which suggests the failure context can also mislead.
+
 The archived Gemini campaign (Run~C: \RunCIters{} iterations, five legacy bugs) accepted \RunCRepairs{} patches that together removed all
 five bugs, after ten rolled-back candidates; one accepted patch also removed a bug that the failing signature did not implicate, which
-we attribute to code reading of the conspicuous legacy constants. pass@1/pass@5 with independent samples and formal certification
-(\code{harness/repair_eval.py}) have not been measured yet.
+we attribute to code reading of the conspicuous legacy constants; the blind control below tests that explanation directly.
 
 \subsection{RQ6: Unified coverage and instruction skew}\label{sec:rq6}
 \begin{table}[t]
