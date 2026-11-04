@@ -39,8 +39,6 @@
 ## Cascade P6 (FENCE) reproduction
 - Cov.-guided mutation on f00a88c: 10/10 seeds hit P6, median 4 programs, 0.74 s
 - Random on f00a88c: 10/10 seeds hit P6, median 2 programs, 0.15 s
-- control on master (Cov.-guided mutation): 1 mismatches in 1249 programs
-- control on master (Random): 0 mismatches in 2000 programs
 - master, Cov.-guided mutation: 9/10 seeds hit a mismatch (9 at a FENCE with rd!=0), median 872 programs
 - master, Random: 0/10 seeds hit a mismatch (0 at a FENCE with rd!=0), median -- programs
 
@@ -82,6 +80,36 @@
 
 ## Yosys synth_xilinx (xcup) for PicoRV32 in the harness configuration
 - 1502 LUTs, 945 FFs, 4 DSP48E2 (0.29% of XCZU19EG LUTs; pre place-and-route estimate)
+
+## LLM repair (gemini-3.5-flash-lite, certified)
+- LlmModel: gemini-3.5-flash-lite
+- LlmInfPassOne: 0.76
+- LlmInfPassOneCert: 0.76
+- LlmInfPassFive: 0.82
+- LlmInfPassFiveCert: 0.82
+- LlmInfBugs: 11
+- LlmInfSamples: 60
+- LlmInfGateNotCert: 0
+- LlmInfHeldOutWrong: 0
+- LlmBlindPassOne: --
+- LlmBlindPassOneCert: --
+- LlmBlindPassFive: --
+- LlmBlindPassFiveCert: --
+- LlmBlindBugs: 0
+- LlmBlindSamples: 0
+- LlmBlindGateNotCert: 0
+- LlmBlindHeldOutWrong: 0
+- LlmFeedbackRuns: 11
+- LlmFeedbackCert: 10
+- LlmRepairRequests: 79
+- LlmRepairRequestsOk: 73
+
+## Oracle study (lockstep vs end-state, 300 runs)
+- detections: lockstep 262, end-state 262
+- bugs found only by lockstep: []
+- bugs found later by end-state: ['alu_operator_xor_or', 'branch_inversion_blt', 'fast_mul_rs2_signed_widened', 'slt_signed_as_unsigned', 'writeback_forwarding_drop']
+
+## Real bug (FENCE rd): CONFIRMED: bug present on upstream, removed by the fix without regressions
 
 ## Literature (quoted, not re-measured)
 - ChipFuzzer: Wang et al., When Fuzzing Meets Understanding: LLM-Driven Semantic Test Generation for RTL Verification, arXiv:2607.10340v1, 11 Jul 2026 (peer-reviewed: False); comparable: method only (plateau rule); numbers no

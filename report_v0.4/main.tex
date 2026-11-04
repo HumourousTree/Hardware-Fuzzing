@@ -267,10 +267,13 @@ method). Between seven and twelve
 processes shared the eight cores, so seconds and per-process throughput in the benchmark tables are measured under load; a separate
 single-process run on the idle machine gives the throughput figure of Sec.~\ref{sec:sota}.
 
-\paragraph*{LLM experiments} The LLM-based experiments (target-line generation and LLM repair with pass@$k$) were not run in this
-evaluation. They are implemented and unit-tested with a scripted model, and are scheduled on a free-tier Gemini key under a per-model
-daily request budget, which limits them to small experiments. Every LLM-dependent statement below refers to the archived 552-iteration
-Gemini campaign (Run~C) of the previous version.
+\paragraph*{LLM experiments} All LLM requests use a free-tier Gemini key and pass through a request budget kept per model and key
+(daily cap, minimum interval between requests, no retry after a quota error, every request logged). Each experiment is pinned to one
+model with no silent fallback, and a sample in which the model gave no answer (outage or quota) is not scored but repeated later, so
+availability problems cannot be mistaken for repair failures. The intended model, \code{gemini-3.8-flash}, answered every probe with
+HTTP~503 (``high demand'') for five hours; LLM repair, its blind control, the LLM campaign and the target-line generator therefore use
+\texttt{\LlmModel}, and a stronger model (\code{gemini-3.1-pro-preview}) is used for a small comparison on six bugs. ChipFuzzer used
+GPT-5.3, Gemini~3 and DeepSeek-V3 with much larger budgets, so our LLM results are a lower bound on what LLM guidance achieves.
 
 %% =====================================================================
 \section{Results}\label{sec:results}
@@ -314,6 +317,14 @@ Upstream issue \#293 reported that these fields are decoded and was closed on th
 result shows that it has one (the repository has since been archived, so it will not be fixed upstream). Standard toolchains always
 emit zero fields, so the practical impact is low, but it is a specification deviation that survived the P6 fix and that only a
 mutational generator found.
+
+\paragraph*{A real-bug benchmark entry} We found no earlier report of this behaviour: not in the PicoRV32 issue tracker (issue \#293
+concerns decoding only), not among Cascade's P1--P6, and not in the PicoRV32 findings of ReFuzz~\cite{refuzz}, which cites only the known
+FENCE exceptions. We package it as a benchmark entry with a reproducer, root cause and a one-line fix that decodes the reserved
+\code{rd} of MISC-MEM instructions as \code{x0}. A sweep over every destination register with varied reserved fields diverges in
+\RbUpstreamDiv/\RbCases{} cases on upstream and \RbFixedDiv/\RbCases{} on the fixed core; the fixed core passes the E0 control
+(\RbFixedEZero) and \RbFuzzPrograms{} programs of FENCE-enabled fuzzing with \RbFuzzMismatches{} mismatches. Unlike injected bugs it is
+a defect in a shipped core, and it needs no CSR, privilege or interrupt support, so RV32I-only fuzzers can be measured on it.
 
 \subsection{RQ2: Coverage, plateaus and efficiency}\label{sec:rq2}
 \begin{figure}[t]
@@ -382,6 +393,24 @@ structural level, therefore does not predict how hard it is to trigger; the spec
 re-reads every low register. Coverage guidance does not help detection here: mutation is never faster than random by more than a program
 and is slower on the signedness fault in the multiplier (median 52 against 10.5 programs) and on the intermittent store fault (21 against
 11), because its corpus concentrates on programs that toggled new bits rather than on fresh operand combinations.
+
+\subsection{Does checking every retirement matter?}\label{sec:oracle}
+\begin{table}[t]
+\centering\scriptsize
+\caption{Lockstep (every retirement) versus end-state oracle (final registers and every written memory byte), evaluated on the same
+programs: runs that detect the bug within 1{,}000 programs and median programs to the first detection.}\label{tab:oracle}
+\resizebox{\columnwidth}{!}{\gen{tab_oracle.tex}}
+\end{table}
+TheHuzz and ChipFuzzer compare the final architectural state after a test, and Cascade relies on termination. To measure what our
+per-retirement oracle adds, we re-ran the time-to-bug experiment with an end-state oracle evaluated on every program as well. It compares
+the final register file and every written memory byte, rebuilt from the RTL's own retirement records, and each run continues after the
+lockstep detection until the end-state oracle fires too, so both latencies are paired on identical programs (\OrcRuns{} runs,
+Table~\ref{tab:oracle}). Within the budget the end-state oracle detects exactly the same runs (\OrcEndStateDet{} against
+\OrcLockstepDet), and \OrcOnlyLockstep{} bugs are visible to the lockstep oracle alone. It needs more programs for \OrcEndStateSlower{}
+of the \OrcBugs{} bugs, most for the multiplier signedness fault, because a wrong intermediate value is often overwritten before the
+program ends. On this suite, therefore, the advantage of checking every retirement is latency and localisation, since it names the first
+divergent retirement on which slicing and delta debugging build (Sec.~\ref{sec:rq4}), rather than bugs that end-state checking cannot
+see. Our programs are short (20 body instructions); longer Cascade-style programs give more opportunity for masking.
 
 \subsection{RQ4: How small do failures get, at what cost?}\label{sec:rq4}
 \begin{table*}[t]
@@ -619,6 +648,8 @@ Code, compact result logs (\code{results/v0.4}) and the generator of every table
   software-exploitable vulnerabilities,'' in \emph{USENIX Security}, 2022.
 \bibitem{turbofuzz} ``TurboFuzz: FPGA accelerated hardware fuzzing for processor agile verification,'' arXiv:2509.10400v2, Feb.\ 2026.
 \bibitem{bmcfuzz} ``BMCFuzz: Hybrid verification of processors by synergistic integration of bound model checking and fuzzing,'' IEEE, 2025.
+\bibitem{refuzz} C.~Chen, Z.~Xu, M.~Rostami, D.~Liu, D.~Kalathil, A.-R.~Sadeghi, J.~Rajendran, ``ReFuzz: Reusing tests for processor
+  fuzzing with contextual bandits,'' in \emph{NDSS}, 2026.
 \bibitem{encarsia} M.~B\"olcskei, F.~Solt, K.~Ceesay-Seitz, K.~Razavi, ``Encarsia: Evaluating CPU fuzzers via automatic bug injection,''
   in \emph{USENIX Security}, 2025.
 \bibitem{rfuzz} K.~Laeufer \emph{et al.}, ``RFUZZ: Coverage-directed fuzz testing of RTL on FPGAs,'' in \emph{ICCAD}, 2018.
