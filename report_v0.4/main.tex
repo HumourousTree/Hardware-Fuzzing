@@ -405,11 +405,17 @@ and is slower on the signedness fault in the multiplier (median 52 against 10.5 
 programs: runs that detect the bug within 1{,}000 programs and median programs to the first detection.}\label{tab:oracle}
 \resizebox{\columnwidth}{!}{\gen{tab_oracle.tex}}
 \end{table}
+\begin{figure}[t]
+\centering\figpdf{figures/fig_oracle.pdf}{\columnwidth}
+\caption{Median programs to the first detection per bug, lockstep against end-state oracle on the same runs. Points on the diagonal
+are detected equally fast; labelled points need more programs with the end-state oracle; a number marks bugs with equal medians.
+The bug that neither oracle detects is not shown.}\label{fig:oracle}
+\end{figure}
 TheHuzz and ChipFuzzer compare the final architectural state after a test, and Cascade relies on termination. To measure what our
 per-retirement oracle adds, we re-ran the time-to-bug experiment with an end-state oracle evaluated on every program as well. It compares
 the final register file and every written memory byte, rebuilt from the RTL's own retirement records, and each run continues after the
 lockstep detection until the end-state oracle fires too, so both latencies are paired on identical programs (\OrcRuns{} runs,
-Table~\ref{tab:oracle}). Within the budget the end-state oracle detects exactly the same runs (\OrcEndStateDet{} against
+Table~\ref{tab:oracle}, Fig.~\ref{fig:oracle}). Within the budget the end-state oracle detects exactly the same runs (\OrcEndStateDet{} against
 \OrcLockstepDet), and \OrcOnlyLockstep{} bugs are visible to the lockstep oracle alone. It needs more programs for \OrcEndStateSlower{}
 of the \OrcBugs{} bugs, most for the multiplier signedness fault, because a wrong intermediate value is often overwritten before the
 program ends. On this suite, therefore, the advantage of checking every retirement is latency and localisation, since it names the first
@@ -491,9 +497,15 @@ formal certification (Yosys equivalence); the blind control withholds all failur
 certified (Table~\ref{tab:repair}).}\label{tab:llmrepair}
 \gen{tab_llm_repair.tex}
 \end{table*}
+\begin{figure}[t]
+\centering\figpdf{figures/fig_llm_repair.pdf}{\columnwidth}
+\caption{Certified pass@1 per bug with failure information (filled) and in the blind control (open); a single marker means both
+coincide. Right: certified by the three-attempt loop (loop) and by template repair (tmpl). Legacy bugs above the dashed line, plain
+mutations below.}\label{fig:llmrepair}
+\end{figure}
 We ran the unchanged guarded pipeline with \texttt{\LlmModel} as the repair model: five independent single-attempt samples per bug
 (fresh session, no feedback) and one run of the guarded loop with up to three attempts, every accepted patch checked against held-out
-programs and certified formally (Table~\ref{tab:llmrepair}; \LlmInfSamples{} samples, \LlmRepairRequests{} requests). Mean certified
+programs and certified formally (Table~\ref{tab:llmrepair}, Fig.~\ref{fig:llmrepair}; \LlmInfSamples{} samples, \LlmRepairRequests{} requests). Mean certified
 pass@1 over the \LlmInfBugs{} observable bugs is \LlmInfPassOneCert{} and pass@5 \LlmInfPassFiveCert, identical to the gate-level
 values: \LlmInfGateNotCert{} gate-accepted LLM patches failed certification, whereas \RepTplNotProven{} of the \RepTplAccepted{}
 accepted template patches did. The
@@ -520,9 +532,14 @@ The archived Gemini campaign (Run~C: \RunCIters{} iterations, five legacy bugs) 
 five bugs, after ten rolled-back candidates; one accepted patch also removed a bug that the failing signature did not implicate, which
 we attribute to code reading of the conspicuous legacy constants; the blind control above supports that explanation.
 
+\begin{figure}[t]
+\centering\figpdf{figures/fig_llm_campaign.pdf}{\columnwidth}
+\caption{Closed-loop campaign with five legacy bugs injected at once: bug-targeted programs failing before each repair attempt, and
+the outcome of the attempt. A fixed bug can unmask another (iterations 5 and 8).}\label{fig:llmcampaign}
+\end{figure}
 \paragraph*{The closed loop, re-run} We repeated the campaign with the current code and the pinned model (\CampModel, no fallback, no
 golden recovery): the five legacy bugs injected at once, \CampIters{} iterations, a repair attempt whenever a comparison fails and
-LLM stimulus expansion every eighth iteration. All five bugs were removed by iteration \CampLastRepairIter{} with \CampRepairs{} accepted
+LLM stimulus expansion every eighth iteration. All five bugs were removed by iteration \CampLastRepairIter{} (Fig.~\ref{fig:llmcampaign}) with \CampRepairs{} accepted
 patches, \CampRolledBack{} rolled-back candidate and \CampExhausted{} iterations in which every attempt was rejected by the gates, using
 \CampRepairRequests{} repair requests; the remaining iterations matched lockstep throughout (\CampMatch\% of all retirements). Yosys
 proves the final RTL equivalent to the golden core (\CampFinalVerdict), although it is not textually identical, so the loop's own gates
@@ -556,15 +573,23 @@ The archived Gemini campaign shows the skew the brief asked about: \MixRunCALUIM
 the local mutator. Of \RunCGemAttempts{} Gemini expansion requests only \RunCGemAccepted{} programs passed the validator, mostly because
 hand-encoded machine words were invalid; the assembler-based target-line generator (\code{harness/semantic_gen.py}) addresses that.
 
+\begin{figure}[t]
+\centering\figpdf{figures/fig_llm_hybrid.pdf}{\columnwidth}
+\caption{RTL coverage after the plateau: mutation, then the LLM target-line generator (dots: programs written by the LLM), against
+mutation alone and mutation then random on the same seeds.}\label{fig:llmhybrid}
+\end{figure}
 \paragraph*{Target-guided LLM generation after the plateau} To test whether ChipFuzzer-style prompting helps once mutation plateaus,
-we ran mutation until the plateau rule fired (at \HybSwitch{} programs) and then the target-line generator with \CampModel{}, capped at
-\HybLlmCalls{} LLM requests and falling back to mutation once they were spent (\HybNoLlm{} later targets), up to \HybPrograms{} programs. The requests went to \HybTargets{} target attempts
+we ran mutation until the plateau rule fired (median \HybSwitch{} programs) and then the target-line generator with \CampModel{}, capped
+at \HybCap{} LLM requests per seed and falling back to mutation once they were spent, up to \HybPrograms{} programs. The
+\HybLlmCalls{} requests over all seeds went to \HybTargets{} target attempts
 on \HybTargetSegs{} distinct uncovered line segments, with \HybSyntaxFixes{} syntax and \HybSemanticFixes{} semantic correction rounds; no
 attempt executed its target line. This is the expected outcome: all \HybTargetSegsExplained{} targeted segments fall in the classes of
 Table~\ref{tab:unreached} (compressed-ISA decoding, counter CSRs, and logic of disabled configuration options), which no RV32IM program
-can reach. The \HybSemanticPrograms{} LLM-written programs still added \HybSemanticNewPoints{} new coverage points as a side effect, and
-the run ends at \HybFinal\% against \HybRefMutation\% for mutation and \HybRefHybridRand\% for the mutation-then-random control at the
-same budget, a difference of one seed that we do not consider meaningful. On this DUT target-guided prompting cannot pay off because the
+can reach. The \HybSemanticPrograms{} LLM-written programs still added \HybSemanticNewPoints{} new coverage points as a side effect
+(Fig.~\ref{fig:llmhybrid}): over \HybSeeds{} seed(s) the runs end at a mean of \HybFinal\% against \HybRefMutation\% for mutation and
+\HybRefHybridRand\% for the mutation-then-random control on the same seeds, higher on \HybBeatsMutation{} and \HybBeatsHybridRand{}
+of \HybSeeds{} seeds respectively. These are toggle and branch points reached incidentally, below one percentage point, and not
+evidence that target-guided prompting works. On this DUT target-guided prompting cannot pay off because the
 targets it chooses are unreachable; the method needs a core whose uncovered logic is reachable, or a target filter that excludes
 configuration-dead code first.
 \begin{figure}[t]
