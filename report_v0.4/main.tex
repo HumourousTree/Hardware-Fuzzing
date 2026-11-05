@@ -518,7 +518,17 @@ failure. On \code{beq_inverted} the blind prompt even does better, which suggest
 
 The archived Gemini campaign (Run~C: \RunCIters{} iterations, five legacy bugs) accepted \RunCRepairs{} patches that together removed all
 five bugs, after ten rolled-back candidates; one accepted patch also removed a bug that the failing signature did not implicate, which
-we attribute to code reading of the conspicuous legacy constants; the blind control below tests that explanation directly.
+we attribute to code reading of the conspicuous legacy constants; the blind control above supports that explanation.
+
+\paragraph*{The closed loop, re-run} We repeated the campaign with the current code and the pinned model (\CampModel, no fallback, no
+golden recovery): the five legacy bugs injected at once, \CampIters{} iterations, a repair attempt whenever a comparison fails and
+LLM stimulus expansion every eighth iteration. All five bugs were removed by iteration \CampLastRepairIter{} with \CampRepairs{} accepted
+patches, \CampRolledBack{} rolled-back candidate and \CampExhausted{} iterations in which every attempt was rejected by the gates, using
+\CampRepairRequests{} repair requests; the remaining iterations matched lockstep throughout (\CampMatch\% of all retirements). Yosys
+proves the final RTL equivalent to the golden core (\CampFinalVerdict), although it is not textually identical, so the loop's own gates
+were sufficient here without the external certification step. Stimulus expansion was less useful: only \CampGemAccepted{} of
+\CampGemAttempts{} LLM-written programs (\CampGemValidPct\%) passed the validator, the rest accessing memory outside the 64~KiB window or
+overlapping the program image, or using unsupported encodings.
 
 \subsection{RQ6: Unified coverage and instruction skew}\label{sec:rq6}
 \begin{table}[t]
