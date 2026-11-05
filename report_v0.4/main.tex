@@ -60,7 +60,10 @@ reduces fuzzer-found failures by a median \HddLenRedMedian\% in length and \HddC
 controls confirm that the repair gates accept correct patches and reject wrong ones. A spectrum-ranked template-repair baseline without
 an LLM produces gate-passing patches for \RepTplAccepted{} of \RepBugs{} observable bugs, but whole-core formal equivalence certifies only
 \RepTplCertified: one accepted patch is wrong for rare operands and another changes an output the lockstep oracle never observes,
-although both passed every regression and held-out test. We tabulate the published results of ChipFuzzer, Cascade,
+although both passed every regression and held-out test. Under the same gates and certification, a free-tier LLM
+(\LlmModel) repairs \LlmSolved{} of the \LlmInfBugs{} bugs with a certified pass@1 of \LlmInfPassOneCert, and none of its gate-accepted
+patches fails certification; a blind control without failure information drops to \LlmBlindPassOneCert, almost entirely on plain operator
+mutations (\LlmInfPlainPassOneCert{} to \LlmBlindPlainPassOneCert), while bugs with conspicuous code are repaired by reading alone. We tabulate the published results of ChipFuzzer, Cascade,
 TheHuzz, TurboFuzz, BMCFuzz and Encarsia with their sources, state precisely which comparisons are and are not meaningful, and give a
 measured-resource roadmap for moving the loop onto a Zynq UltraScale+ SoC following TurboFuzz.
 \end{abstract}
@@ -103,7 +106,8 @@ mux-toggle, register-toggle), budgets and reference simulators, so a table that 
         with a 1-minimality check (Sec.~\ref{sec:rq4}).
   \item \textbf{Guard validation for LLM repair} with positive and negative controls, a CirFix-style template baseline ranked by
         Ochiai suspiciousness, \textbf{formal certification} of accepted patches that exposes a gate-passing, held-out-passing but wrong
-        patch, and an independent-sample pass@$k$ harness (Sec.~\ref{sec:rq5}).
+        patch, and an independent-sample pass@$k$ evaluation of LLM repair under that certification, with a blind control that
+        separates repair by code reading from repair by reasoning about the observed failure (Sec.~\ref{sec:rq5}).
   \item A \textbf{unified co-coverage metric} with explicit weights and a demonstration of why components must be reported
         (Sec.~\ref{sec:rq6}); a \textbf{sourced comparison} with six published systems (Sec.~\ref{sec:sota}); and an \textbf{FPGA
         roadmap} with measured resource figures (Sec.~\ref{sec:fpga}).
@@ -648,8 +652,10 @@ covergroups are our own; $C_U$ depends on weights. Detection means a lockstep mi
 interrupts, compressed ISA) are invisible by construction.
 \emph{External.} One small in-order core in one configuration; injected bugs rather than real bugs, except P6 and the FENCE deviation; results may not transfer to
 out-of-order cores, where coverage does not saturate.
-\emph{LLM.} No LLM-based result in this paper was re-measured with the current code; the Run~C numbers come from one campaign with a free
-API tier whose model changed during the run.
+\emph{LLM.} The pass@$k$ results use one small free-tier model (\LlmModel), five samples per bug and one prompt format; a stronger model
+could not be tested because the free tier grants it no quota, and provider-side model updates make exact replication impossible. The
+injected bugs and PicoRV32 itself are public, so the model may have seen the golden code; the blind control bounds how much repair
+needs the failure, not how much it relies on memorisation. The archived Run~C numbers come from one campaign whose model changed during the run.
 
 %% =====================================================================
 \section{Conclusion}
@@ -662,8 +668,10 @@ detection. The remaining effort lies after detection. Slicing and delta debuggin
 slicing doing most of the work. Gated repair accepts every correct patch, and a template search without any LLM produces gate-passing
 patches for most bugs, but two of them are not correct, one functionally wrong for rare operands and one changing an interface the
 oracle does not observe; only formal certification separated them. We therefore argue that LLM repair results should be reported with
-formal (or at least interface-complete) certification, not with test-suite pass rates alone. The next steps are LLM pass@$k$ on the
-suite under the same certification, widening the ISA scope to CSRs so that Cascade P1--P5 and counter faults become observable, a larger
+formal (or at least interface-complete) certification, not with test-suite pass rates alone. Measured that way, a small free-tier LLM
+repairs more bugs than the template search (\LlmSolved{} vs \TplSolved) with no gate-passing but wrong patch, and a blind control shows
+that on unremarkable operator faults it uses the observed failure rather than only reading the code. The next steps are stronger models
+and more samples under the same certification, widening the ISA scope to CSRs so that Cascade P1--P5 and counter faults become observable, a larger
 out-of-order core where coverage does not saturate, and Stage~B of the FPGA roadmap.
 
 \section*{Artifact}
