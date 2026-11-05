@@ -63,7 +63,10 @@ an LLM produces gate-passing patches for \RepTplAccepted{} of \RepBugs{} observa
 although both passed every regression and held-out test. Under the same gates and certification, a free-tier LLM
 (\LlmModel) repairs \LlmSolved{} of the \LlmInfBugs{} bugs with a certified pass@1 of \LlmInfPassOneCert, and none of its gate-accepted
 patches fails certification; a blind control without failure information drops to \LlmBlindPassOneCert, almost entirely on plain operator
-mutations (\LlmInfPlainPassOneCert{} to \LlmBlindPlainPassOneCert), while bugs with conspicuous code are repaired by reading alone. We tabulate the published results of ChipFuzzer, Cascade,
+mutations (\LlmInfPlainPassOneCert{} to \LlmBlindPlainPassOneCert), while bugs with conspicuous code are repaired by reading alone. On Encarsia's 30 Rocket bugs, where DifuzzRTL, ProcessorFuzz and
+Cascade have published per-bug results, a coverage-blind RV64 generator with a Spike end-state oracle and replay-confirmed detections
+finds \RocAnyMixOurs{} of 15 signal mix-ups, \RocAnyMixOnlyOurs{} of them reported by none of the three, and \RocAnyCondOurs{} of 15
+broken conditionals. We tabulate the published results of ChipFuzzer, Cascade,
 TheHuzz, TurboFuzz, BMCFuzz and Encarsia with their sources, state precisely which comparisons are and are not meaningful, and give a
 measured-resource roadmap for moving the loop onto a Zynq UltraScale+ SoC following TurboFuzz.
 \end{abstract}
@@ -108,6 +111,8 @@ mux-toggle, register-toggle), budgets and reference simulators, so a table that 
         Ochiai suspiciousness, \textbf{formal certification} of accepted patches that exposes a gate-passing, held-out-passing but wrong
         patch, and an independent-sample pass@$k$ evaluation of LLM repair under that certification, with a blind control that
         separates repair by code reading from repair by reasoning about the observed failure (Sec.~\ref{sec:rq5}).
+  \item A \textbf{head-to-head comparison on Encarsia's 30 Rocket bugs} against the published per-bug results of DifuzzRTL,
+        ProcessorFuzz and Cascade, with calibrated references and replay-confirmed detections (Sec.~\ref{sec:rocket}).
   \item A \textbf{unified co-coverage metric} with explicit weights and a demonstration of why components must be reported
         (Sec.~\ref{sec:rq6}); a \textbf{sourced comparison} with six published systems (Sec.~\ref{sec:sota}); and an \textbf{FPGA
         roadmap} with measured resource figures (Sec.~\ref{sec:fpga}).
@@ -605,6 +610,7 @@ Table~\ref{tab:tt}, Encarsia detection in Table~\ref{tab:enc}); none was re-meas
 measurements}: different cores (RocketCore, BOOM, CVA6 versus PicoRV32), coverage definitions (condition, mux- and register-toggle versus
 Verilator line/toggle/branch), budgets (24\,h versus program counts) and references (Spike versus our Python model). Two numbers are
 comparable in kind: our reproduction of Cascade P6 on the same commit, and executed instructions per second as an order of magnitude.
+Section~\ref{sec:rocket} adds a direct comparison on the same 30 Rocket bugs.
 
 \begin{table*}[t]
 \centering\scriptsize
@@ -650,10 +656,75 @@ designs.}\label{fig:det}
 \caption{Executed instructions per second: published (TurboFuzz Table~I) and measured for our software loop (one process under load).}\label{fig:tput}
 \end{figure}
 
+\subsection{Same bugs, same core: Encarsia's Rocket corpus}\label{sec:rocket}
+The rows above cannot be compared with our PicoRV32 numbers. To compare detection on identical bugs, we ran BenchFuzz on the 30
+Rocket bugs of Encarsia's EnCorpus (15 signal mix-ups, 15 broken conditionals), for which Encarsia publishes per-bug results of
+DifuzzRTL~\cite{difuzzrtl}, ProcessorFuzz~\cite{processorfuzz} (with and without coverage feedback; the sets are identical) and
+Cascade~\cite{cascade} after 24\,h per bug~\cite{encarsia} (Table~\ref{tab:rocket}, Fig.~\ref{fig:rocket}).
+
+\paragraph*{Harness} Each bug netlist runs in Cascade's Rocket SoC under Verilator. Programs come from a new RV64 generator and are compared
+with Spike by an end-state oracle: all integer and FP registers, fcsr, mscratch and 32 data double-words are written to a dump port at
+the end, and a run that does not stop is also a detection. Rocket has no RVFI port, so the lockstep oracle of Sec.~\ref{sec:oracle} does
+not apply; on PicoRV32 the end-state oracle detected the same runs as lockstep. Broken conditionals use an internal cell of Encarsia's
+Yosys fork, which we lower to standard multiplexers. Before any bug is fuzzed, both bug-free references must agree with Spike on
+\RocMixGoldenProgs{} calibration programs each (0 mismatches). After the campaign, every detecting program is replayed on the bug-free
+Rocket and on the buggy one, and counts only if the bug-free Rocket matches Spike and the buggy one does not
+(\RocDetConfirmed{} of \RocDetections{} detections).
+
+\paragraph*{Base generator} With RV64IMFD, loads and stores, branches and the FP CSRs, but no exceptions and no compressed code, BenchFuzz
+detects \RocMixOurs{} of 15 signal mix-ups, exactly Cascade's set and a superset of DifuzzRTL's and ProcessorFuzz's, and \RocCondOurs{} of
+15 broken conditionals, missing \RocCondMissed{} (\RocCondMissedList) that a published fuzzer finds. Detection is all-or-nothing: a bug
+is found by every seed, within a median of \RocMedianProgs{} program, or by none within \RocBudget{} programs per seed.
+
+\paragraph*{What the base generator cannot reach} Locating each injected change shows that \RocCondCsrFile{} of the 15 broken
+conditionals, including the three missed, lie in Rocket's \code{CSRFile}, and that most undetected mix-ups touch \code{RVCExpander},
+the compressed-instruction decoder. The base programs reach neither. An extended profile (\emph{ext}) therefore adds machine-mode CSR
+traffic (mstatus, mepc, mcause, mtval, mie), exceptions (ecall, ebreak, illegal and misaligned instructions, FP instructions with an
+invalid rounding mode or with the FPU off) handled by a trap handler that folds cause, pc and address into a register, and compressed
+instructions (about 20\% of those executed). Comparing with Spike then required neutralising five behaviours the ISA leaves to the
+implementation: the reset value of mstatus.MPP, mtval after ebreak and illegal instructions, the legal widths of mepc, mtval and mcause
+writes, conservative setting of mstatus.FS to Dirty, and Spike's always-pending timer interrupt. Each was found by calibration.
+
+\paragraph*{Extended generator} With \RocExtBudget{} programs per seed, the ext profile detects \RocExtMixOurs{} of 15 mix-ups and
+\RocExtCondOurs{} of 15 broken conditionals with replay-confirmed programs. Together with the base run, BenchFuzz detects
+\RocAnyMixOurs{} mix-ups, \RocAnyMixOnlyOurs{} of which (bugs \RocAnyMixOnlyOursList) none of the three published fuzzers detects;
+only \RocAllMix{} of the 15 mix-ups are found by anyone. For example, mix-up~7 makes the core raise an exception on the legal
+compressed branch \code{c.bnez}, which the bug-free Rocket and Spike execute normally. On broken conditionals the extension adds
+only one bug: BenchFuzz detects \RocAnyCondOurs, against \RocCondDifuzzRTL{} for DifuzzRTL and ProcessorFuzz and \RocCondCascade{} for
+Cascade, and still misses \RocAnyCondMissedList, both in \code{CSRFile}. \RocCondCsrNobody{} of the \RocCondCsrFile{}
+\code{CSRFile} conditionals are found by no fuzzer at all, which suggests that their triggers need CSR states that neither random
+nor coverage-guided programs reach.
+
+\paragraph*{False alarms} \RocDetGoldenDiffers{} detections failed the replay because the bug-free Rocket also disagrees with Spike
+on the detecting program. All of them come from ext programs that switch the FPU off: Spike then traps FP instructions and FP CSR
+accesses that the bug-free Rocket executes in some cases. We did not determine whether this is a deviation of Rocket. These runs, and
+\RocDetNotReproduced{} base-profile detection that did not reproduce on replay, are counted as not detected. They show why the replay step is needed: a calibration on
+500 programs did not reveal this difference.
+
+\paragraph*{Caveats} The budgets differ: minutes per bug here, 24\,h per bug in Encarsia. Our detection is mismatch against Spike after
+replay; the published fuzzers use their own oracles and filtering. The ext profile was designed after the base misses had been
+analysed, so its result shows what the missing instruction classes cost rather than a blind second trial. One configuration of one
+core.
+
+\begin{table}[t]
+\centering\scriptsize
+\caption{Encarsia's Rocket bugs. BenchFuzz: replay-confirmed detecting seeds out of \RocSeeds{} (median programs to the detection);
+base: \RocBudget{} programs per seed, ext: \RocExtBudget{}. Mod.: Rocket module holding the injected broken conditional. Published
+(Encarsia, Tables~8--10): DifuzzRTL (DF), ProcessorFuzz (PF), Cascade (CA) after 24\,h.}\label{tab:rocket}
+\gen{tab_rocket.tex}
+\end{table}
+\begin{figure*}[t]
+\centering\figpdf{figures/fig_encarsia_rocket.pdf}{\textwidth}
+\caption{Detection on Encarsia's 30 Rocket bugs. Squares: BenchFuzz, filled in proportion to the seeds with a replay-confirmed
+detection (a number gives the count when not all seeds). Circles: published 24\,h results. The bracket marks the broken conditionals
+located in \code{CSRFile}.}\label{fig:rocket}
+\end{figure*}
+
 \paragraph*{Capability comparison} Relative to ChipFuzzer, BenchFuzz has a stronger oracle (every retirement instead of end state) and
 adds minimisation, localisation and gated repair; ChipFuzzer has path-similarity seed retrieval, structured discrepancy analysis, a
 bug-guided stage with historical priors and seed fusion, which we lack. Relative to Cascade, BenchFuzz checks every retirement instead of
-relying on program termination, at the cost of a reference model, and does not cover CSRs or privilege.
+relying on program termination, at the cost of a reference model; on PicoRV32 it does not cover CSRs or privilege, while its Rocket
+generator covers machine-mode CSRs, exceptions and compressed instructions (Sec.~\ref{sec:rocket}).
 
 \paragraph*{Throughput} Run alone on the idle machine, our loop executes \TputSoloRandom{} (random) and \TputSoloMutation{}
 (mutation, longer programs) instructions per second in one process (Fig.~\ref{fig:tput}), below Cascade's 2{,}489 and two to three orders of
@@ -695,8 +766,9 @@ programs exercise the patched logic.
 \emph{Construct.} RTL coverage counts Verilator points, which differ from the condition coverage of the literature; the functional
 covergroups are our own; $C_U$ depends on weights. Detection means a lockstep mismatch on the RV32IM subset; bugs outside it (CSR,
 interrupts, compressed ISA) are invisible by construction.
-\emph{External.} One small in-order core in one configuration; injected bugs rather than real bugs, except P6 and the FENCE deviation; results may not transfer to
-out-of-order cores, where coverage does not saturate.
+\emph{External.} Most results come from one small in-order core in one configuration; injected bugs rather than real bugs, except P6 and the FENCE deviation; results may not transfer to
+out-of-order cores, where coverage does not saturate. The Rocket comparison (Sec.~\ref{sec:rocket}) uses a different oracle (end
+state), much smaller budgets than the published 24\,h runs, and an extended generator designed after the base misses were analysed.
 \emph{LLM.} The pass@$k$ results use one small free-tier model (\LlmModel), five samples per bug and one prompt format; a stronger model
 could not be tested because the free tier grants it no quota, and provider-side model updates make exact replication impossible. The
 injected bugs and PicoRV32 itself are public, so the model may have seen the golden code; the blind control bounds how much repair
@@ -715,7 +787,11 @@ patches for most bugs, but two of them are not correct, one functionally wrong f
 oracle does not observe; only formal certification separated them. We therefore argue that LLM repair results should be reported with
 formal (or at least interface-complete) certification, not with test-suite pass rates alone. Measured that way, a small free-tier LLM
 repairs more bugs than the template search (\LlmSolved{} vs \TplSolved) with no gate-passing but wrong patch, and a blind control shows
-that on unremarkable operator faults it uses the observed failure rather than only reading the code. The next steps are stronger models
+that on unremarkable operator faults it uses the observed failure rather than only reading the code. On the 30 Rocket bugs of
+Encarsia, where published per-bug results exist, a coverage-blind generator with an end-state oracle matches Cascade on signal mix-ups
+within a few programs, and once machine-mode CSRs, exceptions and compressed instructions are generated, it detects bugs that none of
+DifuzzRTL, ProcessorFuzz and Cascade reports; the instruction classes a generator emits mattered more there than its feedback, and
+every detection had to be replayed against the bug-free core to exclude reference disagreements. The next steps are stronger models
 and more samples under the same certification, widening the ISA scope to CSRs so that Cascade P1--P5 and counter faults become observable, a larger
 out-of-order core where coverage does not saturate, and Stage~B of the FPGA roadmap.
 
@@ -738,6 +814,7 @@ Code, compact result logs (\code{results/v0.4}) and the generator of every table
 \bibitem{encarsia} M.~B\"olcskei, F.~Solt, K.~Ceesay-Seitz, K.~Razavi, ``Encarsia: Evaluating CPU fuzzers via automatic bug injection,''
   in \emph{USENIX Security}, 2025.
 \bibitem{rfuzz} K.~Laeufer \emph{et al.}, ``RFUZZ: Coverage-directed fuzz testing of RTL on FPGAs,'' in \emph{ICCAD}, 2018.
+\bibitem{processorfuzz} S.~Canakci \emph{et al.}, ``ProcessorFuzz: Processor fuzzing with control and status registers guidance,'' in \emph{IEEE HOST}, 2023.
 \bibitem{difuzzrtl} J.~Hur \emph{et al.}, ``DifuzzRTL: Differential fuzz testing to find CPU bugs,'' in \emph{IEEE S\&P}, 2021.
 \bibitem{ddmin} A.~Zeller, R.~Hildebrandt, ``Simplifying and isolating failure-inducing input,'' \emph{IEEE TSE}, 28(2), 2002.
 \bibitem{hdd} G.~Misherghi, Z.~Su, ``HDD: Hierarchical delta debugging,'' in \emph{ICSE}, 2006.
