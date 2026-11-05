@@ -554,9 +554,19 @@ $C_U$ only for monitoring.
 The archived Gemini campaign shows the skew the brief asked about: \MixRunCALUIMM\% of retired instructions were ALU-immediate against
 \MixRunCSTORE\% stores, \MixRunCBRANCH\% branches and \MixRunCJUMP\% jumps (Fig.~\ref{fig:skew}), caused by the \code{li} preambles and by
 the local mutator. Of \RunCGemAttempts{} Gemini expansion requests only \RunCGemAccepted{} programs passed the validator, mostly because
-hand-encoded machine words were invalid; the assembler-based target-line generator (\code{harness/semantic_gen.py}) addresses that, but
-whether target-guided prompting beats blind mutation after the plateau remains open on this DUT, and Sec.~\ref{sec:rq2} suggests the
-reachable space leaves it little room.
+hand-encoded machine words were invalid; the assembler-based target-line generator (\code{harness/semantic_gen.py}) addresses that.
+
+\paragraph*{Target-guided LLM generation after the plateau} To test whether ChipFuzzer-style prompting helps once mutation plateaus,
+we ran mutation until the plateau rule fired (at \HybSwitch{} programs) and then the target-line generator with \CampModel{}, capped at
+\HybLlmCalls{} LLM requests and falling back to mutation once they were spent (\HybNoLlm{} later targets), up to \HybPrograms{} programs. The requests went to \HybTargets{} target attempts
+on \HybTargetSegs{} distinct uncovered line segments, with \HybSyntaxFixes{} syntax and \HybSemanticFixes{} semantic correction rounds; no
+attempt executed its target line. This is the expected outcome: all \HybTargetSegsExplained{} targeted segments fall in the classes of
+Table~\ref{tab:unreached} (compressed-ISA decoding, counter CSRs, and logic of disabled configuration options), which no RV32IM program
+can reach. The \HybSemanticPrograms{} LLM-written programs still added \HybSemanticNewPoints{} new coverage points as a side effect, and
+the run ends at \HybFinal\% against \HybRefMutation\% for mutation and \HybRefHybridRand\% for the mutation-then-random control at the
+same budget, a difference of one seed that we do not consider meaningful. On this DUT target-guided prompting cannot pay off because the
+targets it chooses are unreachable; the method needs a core whose uncovered logic is reachable, or a target filter that excludes
+configuration-dead code first.
 \begin{figure}[t]
 \centering\figpdf{figures/fig_insn_skew_runC.pdf}{\columnwidth}
 \caption{Instruction-class skew in the archived 552-iteration Gemini campaign (Run~C).}\label{fig:skew}
