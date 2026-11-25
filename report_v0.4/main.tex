@@ -281,7 +281,10 @@ single-process run on the idle machine gives the throughput figure of Sec.~\ref{
 model with no silent fallback, and a sample in which the model gave no answer (outage or quota) is not scored but repeated later, so
 availability problems cannot be mistaken for repair failures. The intended model, \code{gemini-3.8-flash}, answered every probe with
 HTTP~503 (``high demand'') for five hours; LLM repair, its blind control, the LLM campaign and the target-line generator therefore use
-\texttt{\LlmModel}, and a stronger model (\code{gemini-3.1-pro-preview}) is used for a small comparison on six bugs. ChipFuzzer used
+\texttt{\LlmModel}. For a stronger model (study A5), \code{gemini-3.1-pro-preview} has no free-tier quota on our key and
+\code{gemini-3.7/3.8-flash} still returned 503 or 504 three weeks later, so A5 runs the full informed protocol on \texttt{\LlmStrongModel}, the
+strongest model that answers; its free tier allows about 20 requests a day, so A5 is still in progress (\LlmStrongBugs{} of
+\LlmInfBugs{} bugs so far, certified pass@1 \LlmStrongPassOneCert{} on those). ChipFuzzer used
 GPT-5.3, Gemini~3 and DeepSeek-V3 with much larger budgets, so our LLM results are a lower bound on what LLM guidance achieves.
 
 %% =====================================================================
@@ -666,10 +669,11 @@ Cascade~\cite{cascade} after 24\,h per bug~\cite{encarsia} (Table~\ref{tab:rocke
 with Spike by an end-state oracle: all integer and FP registers, fcsr, mscratch and 32 data double-words are written to a dump port at
 the end, and a run that does not stop is also a detection. Rocket has no RVFI port, so the lockstep oracle of Sec.~\ref{sec:oracle} does
 not apply; on PicoRV32 the end-state oracle detected the same runs as lockstep. Broken conditionals use an internal cell of Encarsia's
-Yosys fork, which we lower to standard multiplexers. Before any bug is fuzzed, both bug-free references must agree with Spike on
-\RocMixGoldenProgs{} calibration programs each (0 mismatches). After the campaign, every detecting program is replayed on the bug-free
-Rocket and on the buggy one, and counts only if the bug-free Rocket matches Spike and the buggy one does not
-(\RocDetConfirmed{} of \RocDetections{} detections).
+Yosys fork, which we lower to standard multiplexers. Encarsia derives each signal mix-up from its own copy of the design, so the
+bug-free references are those copies (\RocMixGoldenRefs{} distinct ones) plus the multiplexer reference. Before any bug is fuzzed,
+every reference must agree with Spike on \RocMixGoldenProgs{} calibration programs (\RocExtMixGoldenProgs{} for the extended profile
+below; 0 mismatches). After the campaign, every detecting program is replayed on the bug's own reference and on the buggy core, and
+counts only if the reference matches Spike and the buggy core does not (\RocDetConfirmed{} of \RocDetections{} detections).
 
 \paragraph*{Base generator} With RV64IMFD, loads and stores, branches and the FP CSRs, but no exceptions and no compressed code, BenchFuzz
 detects \RocMixOurs{} of 15 signal mix-ups, exactly Cascade's set and a superset of DifuzzRTL's and ProcessorFuzz's, and \RocCondOurs{} of
@@ -680,10 +684,11 @@ is found by every seed, within a median of \RocMedianProgs{} program, or by none
 conditionals, including the three missed, lie in Rocket's \code{CSRFile}, and that most undetected mix-ups touch \code{RVCExpander},
 the compressed-instruction decoder. The base programs reach neither. An extended profile (\emph{ext}) therefore adds machine-mode CSR
 traffic (mstatus, mepc, mcause, mtval, mie), exceptions (ecall, ebreak, illegal and misaligned instructions, FP instructions with an
-invalid rounding mode or with the FPU off) handled by a trap handler that folds cause, pc and address into a register, and compressed
-instructions (about 20\% of those executed). Comparing with Spike then required neutralising five behaviours the ISA leaves to the
+invalid rounding mode) handled by a trap handler that folds cause, pc and address into a register, and compressed
+instructions (about 20\% of those executed). Comparing with Spike then required neutralising six behaviours the ISA leaves to the
 implementation: the reset value of mstatus.MPP, mtval after ebreak and illegal instructions, the legal widths of mepc, mtval and mcause
-writes, conservative setting of mstatus.FS to Dirty, and Spike's always-pending timer interrupt. Each was found by calibration.
+writes, conservative setting of mstatus.FS to Dirty, Spike's always-pending timer interrupt, and the FS states themselves (below).
+The first five were found by calibration, the last only by the replay.
 
 \paragraph*{Extended generator} With \RocExtBudget{} programs per seed, the ext profile detects \RocExtMixOurs{} of 15 mix-ups and
 \RocExtCondOurs{} of 15 broken conditionals with replay-confirmed programs. Together with the base run, BenchFuzz detects
@@ -695,11 +700,14 @@ Cascade, and still misses \RocAnyCondMissedList, both in \code{CSRFile}. \RocCon
 \code{CSRFile} conditionals are found by no fuzzer at all, which suggests that their triggers need CSR states that neither random
 nor coverage-guided programs reach.
 
-\paragraph*{False alarms} \RocDetGoldenDiffers{} detections failed the replay because the bug-free Rocket also disagrees with Spike
-on the detecting program. All of them come from ext programs that switch the FPU off: Spike then traps FP instructions and FP CSR
-accesses that the bug-free Rocket executes in some cases. We did not determine whether this is a deviation of Rocket. These runs, and
-\RocDetNotReproduced{} base-profile detection that did not reproduce on replay, are counted as not detected. They show why the replay step is needed: a calibration on
-500 programs did not reveal this difference.
+\paragraph*{False alarms} A first version of the ext profile also switched the FPU off by clearing the two mstatus.FS bits, sometimes
+one at a time. 16 of its detections failed the replay: the bug-free Rocket disagreed with Spike too, although 500 calibration programs
+had shown no difference. A minimal reproducer explains it: Rocket stores FS with two states, so a write of Initial or Clean reads back
+as Dirty, and clearing one bit at a time never reaches Off; the FPU stays enabled where Spike traps. Clearing both bits at once traps on
+both. The specification allows dirtiness to be reported conservatively, so this is an implementation choice, not a Rocket bug. The
+final ext profile only sets FS bits; its campaign (reported above) has \RocExtGoldenDiffers{} reference disagreements and found the
+same bugs as the first version. One base-profile detection did not reproduce on replay and is counted as not detected. The episode is
+the reason for the replay step: calibration samples the reference, replay checks every program that is reported.
 
 \paragraph*{Caveats} The budgets differ: minutes per bug here, 24\,h per bug in Encarsia. Our detection is mismatch against Spike after
 replay; the published fuzzers use their own oracles and filtering. The ext profile was designed after the base misses had been
@@ -769,8 +777,8 @@ interrupts, compressed ISA) are invisible by construction.
 \emph{External.} Most results come from one small in-order core in one configuration; injected bugs rather than real bugs, except P6 and the FENCE deviation; results may not transfer to
 out-of-order cores, where coverage does not saturate. The Rocket comparison (Sec.~\ref{sec:rocket}) uses a different oracle (end
 state), much smaller budgets than the published 24\,h runs, and an extended generator designed after the base misses were analysed.
-\emph{LLM.} The pass@$k$ results use one small free-tier model (\LlmModel), five samples per bug and one prompt format; a stronger model
-could not be tested because the free tier grants it no quota, and provider-side model updates make exact replication impossible. The
+\emph{LLM.} The pass@$k$ results use one small free-tier model (\LlmModel), five samples per bug and one prompt format; the stronger
+model (\LlmStrongModel) has so far covered only \LlmStrongBugs{} bugs because of its daily quota, and provider-side model updates make exact replication impossible. The
 injected bugs and PicoRV32 itself are public, so the model may have seen the golden code; the blind control bounds how much repair
 needs the failure, not how much it relies on memorisation. The archived Run~C numbers come from one campaign whose model changed during the run.
 
