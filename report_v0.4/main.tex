@@ -64,8 +64,8 @@ although both passed every regression and held-out test. Under the same gates an
 (\LlmModel) repairs \LlmSolved{} of the \LlmInfBugs{} bugs with a certified pass@1 of \LlmInfPassOneCert, and none of its gate-accepted
 patches fails certification; a blind control without failure information drops to \LlmBlindPassOneCert, almost entirely on plain operator
 mutations (\LlmInfPlainPassOneCert{} to \LlmBlindPlainPassOneCert), while bugs with conspicuous code are repaired by reading alone. On Encarsia's 30 Rocket bugs, where DifuzzRTL, ProcessorFuzz and
-Cascade have published per-bug results, a coverage-blind RV64 generator with a Spike end-state oracle and replay-confirmed detections
-finds \RocAnyMixOurs{} of 15 signal mix-ups, \RocAnyMixOnlyOurs{} of them reported by none of the three, and \RocAnyCondOurs{} of 15
+Cascade have published per-bug results, BenchFuzz's detection pipeline alone (a coverage-blind random RV64 generator, no LLM, a Spike
+end-state oracle and replay-confirmed detections) finds \RocAnyMixOurs{} of 15 signal mix-ups, \RocAnyMixOnlyOurs{} of them reported by none of the three, and \RocAnyCondOurs{} of 15
 broken conditionals. We tabulate the published results of ChipFuzzer, Cascade,
 TheHuzz, TurboFuzz, BMCFuzz and Encarsia with their sources, state precisely which comparisons are and are not meaningful, and give a
 measured-resource roadmap for moving the loop onto a Zynq UltraScale+ SoC following TurboFuzz.
@@ -663,7 +663,12 @@ designs.}\label{fig:det}
 The rows above cannot be compared with our PicoRV32 numbers. To compare detection on identical bugs, we ran BenchFuzz on the 30
 Rocket bugs of Encarsia's EnCorpus (15 signal mix-ups, 15 broken conditionals), for which Encarsia publishes per-bug results of
 DifuzzRTL~\cite{difuzzrtl}, ProcessorFuzz~\cite{processorfuzz} (with and without coverage feedback; the sets are identical) and
-Cascade~\cite{cascade} after 24\,h per bug~\cite{encarsia} (Table~\ref{tab:rocket}, Fig.~\ref{fig:rocket}).
+Cascade~\cite{cascade} after 24\,h per bug~\cite{encarsia} (Table~\ref{tab:rocket}, Fig.~\ref{fig:rocket}). This experiment uses
+\emph{only the detection side} of BenchFuzz: programs come from a random generator without coverage feedback and without any LLM, so
+it measures the generator's instruction mix and the soundness of oracle, calibration and replay, not LLM-guided generation, which is
+evaluated on PicoRV32 (repair in Sec.~\ref{sec:rq5}, target-guided generation in Sec.~\ref{sec:rq6}) and left to future work on
+these cores. All results were reproduced bit-identically on
+cloud runners from a pinned container image (same detections for the same seeds).
 
 \paragraph*{Harness} Each bug netlist runs in Cascade's Rocket SoC under Verilator. Programs come from a new RV64 generator and are compared
 with Spike by an end-state oracle: all integer and FP registers, fcsr, mscratch and 32 data double-words are written to a dump port at
@@ -796,7 +801,7 @@ oracle does not observe; only formal certification separated them. We therefore 
 formal (or at least interface-complete) certification, not with test-suite pass rates alone. Measured that way, a small free-tier LLM
 repairs more bugs than the template search (\LlmSolved{} vs \TplSolved) with no gate-passing but wrong patch, and a blind control shows
 that on unremarkable operator faults it uses the observed failure rather than only reading the code. On the 30 Rocket bugs of
-Encarsia, where published per-bug results exist, a coverage-blind generator with an end-state oracle matches Cascade on signal mix-ups
+Encarsia, where published per-bug results exist, BenchFuzz's detection pipeline with a coverage-blind random generator and no LLM matches Cascade on signal mix-ups
 within a few programs, and once machine-mode CSRs, exceptions and compressed instructions are generated, it detects bugs that none of
 DifuzzRTL, ProcessorFuzz and Cascade reports; the instruction classes a generator emits mattered more there than its feedback, and
 every detection had to be replayed against the bug-free core to exclude reference disagreements. The next steps are stronger models
