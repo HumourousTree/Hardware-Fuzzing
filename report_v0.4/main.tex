@@ -66,7 +66,8 @@ patches fails certification; a blind control without failure information drops t
 mutations (\LlmInfPlainPassOneCert{} to \LlmBlindPlainPassOneCert), while bugs with conspicuous code are repaired by reading alone. On Encarsia's 30 Rocket bugs, where DifuzzRTL, ProcessorFuzz and
 Cascade have published per-bug results, BenchFuzz's detection pipeline alone (a coverage-blind random RV64 generator, no LLM, a Spike
 end-state oracle and replay-confirmed detections) finds \RocAnyMixOurs{} of 15 signal mix-ups, \RocAnyMixOnlyOurs{} of them reported by none of the three, and \RocAnyCondOurs{} of 15
-broken conditionals. We tabulate the published results of ChipFuzzer, Cascade,
+broken conditionals; on BOOM's 30 bugs it finds \BoomAnyMixOurs{} mix-ups and \BoomAnyCondOurs{} conditionals, more mix-ups than any
+of the three and every conditional they find, and calibration exposes two floating-point deviations of that BOOM version. We tabulate the published results of ChipFuzzer, Cascade,
 TheHuzz, TurboFuzz, BMCFuzz and Encarsia with their sources, state precisely which comparisons are and are not meaningful, and give a
 measured-resource roadmap for moving the loop onto a Zynq UltraScale+ SoC following TurboFuzz.
 \end{abstract}
@@ -111,7 +112,7 @@ mux-toggle, register-toggle), budgets and reference simulators, so a table that 
         Ochiai suspiciousness, \textbf{formal certification} of accepted patches that exposes a gate-passing, held-out-passing but wrong
         patch, and an independent-sample pass@$k$ evaluation of LLM repair under that certification, with a blind control that
         separates repair by code reading from repair by reasoning about the observed failure (Sec.~\ref{sec:rq5}).
-  \item A \textbf{head-to-head comparison on Encarsia's 30 Rocket bugs} against the published per-bug results of DifuzzRTL,
+  \item A \textbf{head-to-head comparison on Encarsia's 60 Rocket and BOOM bugs} against the published per-bug results of DifuzzRTL,
         ProcessorFuzz and Cascade, with calibrated references and replay-confirmed detections (Sec.~\ref{sec:rocket}).
   \item A \textbf{unified co-coverage metric} with explicit weights and a demonstration of why components must be reported
         (Sec.~\ref{sec:rq6}); a \textbf{sourced comparison} with six published systems (Sec.~\ref{sec:sota}); and an \textbf{FPGA
@@ -733,6 +734,38 @@ detection (a number gives the count when not all seeds). Circles: published 24\,
 located in \code{CSRFile}.}\label{fig:rocket}
 \end{figure*}
 
+\subsection{The same comparison on BOOM}\label{sec:boom}
+Encarsia publishes the same three fuzzers for its 30 BOOM bugs: DifuzzRTL and ProcessorFuzz detect \BoomMixDifuzzRTL{} mix-ups and
+\BoomCondDifuzzRTL{} broken conditionals, Cascade \BoomMixCascade{} and \BoomCondCascade{} (Table~\ref{tab:boom}, Fig.~\ref{fig:boom}). We
+repeated the experiment on Cascade's BOOM SoC with the unchanged detection pipeline (again no LLM and no coverage feedback). BOOM's
+mix-ups come from \BoomMixGoldenRefs{} distinct copies of the design; all of them and the multiplexer reference agree with Spike on
+\BoomMixGoldenProgs{} calibration programs (\BoomExtMixGoldenProgs{} for the extended profile), after two filters that calibration made
+necessary. BOOM's double-precision division disagrees with Spike in every rounding mode (last-bit errors, and overflow to the largest
+finite number instead of infinity), on every reference; Cascade likewise excludes FP division on BOOM~\cite{encarsia}, and we replace
+\code{fdiv.d} by \code{fmul.d}, so bugs that need a double-precision division are out of reach. And with an invalid rounding mode in
+\code{frm}, BOOM executes FP instructions with a dynamic rounding mode where the ISA, Spike and Rocket raise an illegal-instruction
+exception (a minimal reproducer confirms it); on BOOM the generator therefore never leaves \code{frm} invalid. Both are deviations of
+the BOOM version used by Encarsia and Cascade, not of the injected bugs.
+
+\paragraph*{Results} BenchFuzz detects \BoomAnyMixOurs{} of 15 mix-ups and \BoomAnyCondOurs{} of 15 broken conditionals, every one
+within a median of \BoomMedianProgs{} program and on every seed, and all \BoomDetections{} detections were confirmed by replay
+(\BoomDetConfirmed). That is more mix-ups than any of the three published fuzzers and every conditional that any of them finds; the
+only bug a published fuzzer finds and we miss is mix-up~\BoomAnyMixMissedList, and unlike on Rocket we find no bug that all three miss.
+The extended profile adds nothing on BOOM (new mix-ups: \BoomExtMixNewList; new conditionals: \BoomExtCondNewList). Only \BoomAllCond{}
+of BOOM's 15 broken conditionals are found by any fuzzer; the rest lie in the branch queues, the CSR file and the reorder buffer, where
+triggering requires specific out-of-order states. The budget caveat of Sec.~\ref{sec:rocket} applies.
+
+\begin{table}[t]
+\centering\scriptsize
+\caption{Encarsia's BOOM bugs, as Table~\ref{tab:rocket}. Mod.: BOOM module holding the injected broken conditional (ROB: reorder
+buffer; BrQ/BrMask: branch queues and branch-mask logic; FPU: FP rounding).}\label{tab:boom}
+\gen{tab_boom.tex}
+\end{table}
+\begin{figure*}[t]
+\centering\figpdf{figures/fig_encarsia_boom.pdf}{\textwidth}
+\caption{Detection on Encarsia's 30 BOOM bugs, as Fig.~\ref{fig:rocket}.}\label{fig:boom}
+\end{figure*}
+
 \paragraph*{Capability comparison} Relative to ChipFuzzer, BenchFuzz has a stronger oracle (every retirement instead of end state) and
 adds minimisation, localisation and gated repair; ChipFuzzer has path-similarity seed retrieval, structured discrepancy analysis, a
 bug-guided stage with historical priors and seed fusion, which we lack. Relative to Cascade, BenchFuzz checks every retirement instead of
@@ -780,8 +813,9 @@ programs exercise the patched logic.
 covergroups are our own; $C_U$ depends on weights. Detection means a lockstep mismatch on the RV32IM subset; bugs outside it (CSR,
 interrupts, compressed ISA) are invisible by construction.
 \emph{External.} Most results come from one small in-order core in one configuration; injected bugs rather than real bugs, except P6 and the FENCE deviation; results may not transfer to
-out-of-order cores, where coverage does not saturate. The Rocket comparison (Sec.~\ref{sec:rocket}) uses a different oracle (end
-state), much smaller budgets than the published 24\,h runs, and an extended generator designed after the base misses were analysed.
+out-of-order cores, where coverage does not saturate. The Rocket and BOOM comparisons (Secs.~\ref{sec:rocket}--\ref{sec:boom}) use a different oracle
+(end state), much smaller budgets than the published 24\,h runs, an extended generator designed after the Rocket base misses were
+analysed, and on BOOM two filters for known deviations of the core that also hide bugs needing those instructions.
 \emph{LLM.} The pass@$k$ results use one small free-tier model (\LlmModel), five samples per bug and one prompt format; the stronger
 model (\LlmStrongModel) has so far covered only \LlmStrongBugs{} bugs because of its daily quota, and provider-side model updates make exact replication impossible. The
 injected bugs and PicoRV32 itself are public, so the model may have seen the golden code; the blind control bounds how much repair
@@ -803,7 +837,8 @@ repairs more bugs than the template search (\LlmSolved{} vs \TplSolved) with no 
 that on unremarkable operator faults it uses the observed failure rather than only reading the code. On the 30 Rocket bugs of
 Encarsia, where published per-bug results exist, BenchFuzz's detection pipeline with a coverage-blind random generator and no LLM matches Cascade on signal mix-ups
 within a few programs, and once machine-mode CSRs, exceptions and compressed instructions are generated, it detects bugs that none of
-DifuzzRTL, ProcessorFuzz and Cascade reports; the instruction classes a generator emits mattered more there than its feedback, and
+DifuzzRTL, ProcessorFuzz and Cascade reports; on BOOM it finds more mix-ups than any of them and every conditional they find. The
+instruction classes a generator emits mattered more there than its feedback, and
 every detection had to be replayed against the bug-free core to exclude reference disagreements. The next steps are stronger models
 and more samples under the same certification, widening the ISA scope to CSRs so that Cascade P1--P5 and counter faults become observable, a larger
 out-of-order core where coverage does not saturate, and Stage~B of the FPGA roadmap.
