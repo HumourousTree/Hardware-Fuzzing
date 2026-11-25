@@ -617,7 +617,46 @@ cannot tell which bugs differ. Second, our budgets are far smaller (5 seeds of a
 favours the published fuzzers, and our detections are counted only after replay, which no other system reports.
 
 \subsection{Per bug: Rocket and BOOM}\label{sec:rocket}
-\paragraph*{Harness} Each Encarsia netlist runs in Cascade's tiny SoC for its core under Verilator. Programs come from a new RV64
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm]
+% row 1: validated LLM generation loop
+\node[ana,text width=2.5cm] (cen) at (0.0, 2.05) {ISA census: never-executed\\instructions, traps, CSRs};
+\node[llm,text width=2.1cm] (llm) at (3.4, 2.05) {LLM proposes\\generator templates};
+\node[ana,text width=3.0cm] (chk) at (7.0, 2.05) {Static checks + 20 programs\\on Spike and bug-free cores};
+% row 2: detection path
+\node[gen,text width=2.5cm] (gen) at (0.0, 0.0) {RV64 generator: random,\\ext, or + LLM templates};
+\node[sw,text width=1.8cm]  (spk) at (3.4, 0.62) {Spike\\(reference)};
+\node[hw,text width=2.2cm]  (bug) at (3.4,-0.62) {Buggy core (Cascade\\SoC, Verilator)};
+\node[ana,text width=2.2cm] (cmp) at (7.0, 0.0) {End-state compare\\(dump port) or hang};
+\node[ana,text width=2.2cm] (rpl) at (10.4, 0.0) {Replay on the bug's\\own bug-free core};
+\node[ana,text width=1.6cm] (det) at (13.4, 0.0) {Confirmed\\detection};
+% row 3: build and calibration
+\node[hw,text width=2.5cm]  (net) at (0.0,-2.15) {Encarsia netlist: bug +\\its own bug-free copy};
+\node[ana,text width=2.2cm] (bld) at (3.4,-2.15) {Lower cells, merge\\into SoC, build};
+\node[hw,text width=2.2cm]  (ref) at (7.0,-2.15) {Bug-free\\reference core};
+\node[ana,text width=3.0cm] (cal) at (10.6,-2.15) {Calibration: reference vs Spike,\\0 mismatches before fuzzing};
+% arrows
+\draw[arr] (cen) -- (llm); \draw[arr] (llm) -- (chk);
+\draw[arr] (chk.south) -- (7.0,1.05) -- node[below,font=\tiny,pos=.86]{accepted templates} (0.0,1.05) -- (gen.north);
+\draw[arr] (gen.east) -- (spk.west); \draw[arr] (gen.east) -- (bug.west);
+\draw[arr] (spk.east) -- (cmp.west); \draw[arr] (bug.east) -- (cmp.west);
+\draw[arr] (cmp) -- node[above,font=\tiny]{mismatch} (rpl); \draw[arr] (rpl) -- node[above,font=\tiny]{confirmed} (det);
+\draw[arr] (net) -- (bld); \draw[arr] (bld) -- (bug.south); \draw[arr] (bld) -- (ref);
+\draw[arr] (ref) -- (cal);
+\draw[arr] (ref.north) -- (7.0,-1.25) -- (10.4,-1.25) -- (rpl.south);
+\draw[arr,dashed] (cal.south) -- (10.6,-3.0) -- node[below,font=\tiny,pos=.5]{gate: a bug is fuzzed only after its reference passes} (-1.75,-3.0) -- (-1.75,0.0) -- (gen.west);
+% zones
+\node[zone,fit=(cen)(llm)(chk)] (zl) {};
+\node[font=\tiny,anchor=south] at (zl.north) {Validated LLM generation (Sec.~\ref{sec:llmgen}): the LLM sees only measured gaps; rejections and a new census feed the next round};
+\node[font=\tiny,anchor=west,align=left] at (12.35,-1.0) {runs locally or as\\20 cloud shards};
+\end{tikzpicture}
+\caption{BenchFuzz on Encarsia's Rocket and BOOM bugs. Every bug is compared with Spike only after its own bug-free copy has been
+calibrated against Spike, and every detection is replayed on that copy before it counts. LLM-written templates enter the generator
+only after static checks and execution on Spike and the bug-free cores.}\label{fig:pipeline}
+\end{figure*}
+
+\paragraph*{Harness} Figure~\ref{fig:pipeline} shows the pipeline. Each Encarsia netlist runs in Cascade's tiny SoC for its core under Verilator. Programs come from a new RV64
 generator and are compared with Spike by an end-state oracle (all integer and FP registers, CSRs and a 256-byte data region, written
 to a dump port; a run that does not stop also counts). Rocket and BOOM have no RVFI port, so the lockstep oracle does not apply; on
 PicoRV32 the end-state oracle detected the same runs as lockstep, only later (Sec.~\ref{sec:oracle}). Encarsia derives each signal
