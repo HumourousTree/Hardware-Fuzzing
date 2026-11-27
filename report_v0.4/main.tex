@@ -61,7 +61,7 @@ core; these checks exposed five Rocket and BOOM floating-point and CSR behaviour
 reported as bugs, and applied to each program instead of filtering those behaviours they add a BOOM bug none of the three detects
 (\the\numexpr\GateBoomUnionMix+\GateBoomUnionCond\relax{} of 30 BOOM bugs). A dual-hart PicoRV32 whose arbiter log is replayed lets delta debugging shrink timing-sensitive concurrency
 failures to 2--13 lines, and an 11M--85M-parameter generator trained from scratch on mutant kills matches, but does not yet beat,
-the generators it learned from on held-out Rocket mutants. We close with the capabilities BenchFuzz lacks and a
+the generators it learned from on held-out Rocket and BOOM mutants. We close with the capabilities BenchFuzz lacks and a
 roadmap to FPGA acceleration.
 \end{abstract}
 
@@ -784,34 +784,41 @@ without it, at about 10\% extra decoding time.
 
 \begin{table}[t]
 \centering\scriptsize
-\caption{Learned generator on Rocket: mutants killed by pools of the same size (360 programs, 120 per profile). Dev: 119
-development mutants never trained on; published: Encarsia's 30 Rocket bugs, held out. Interval: difference to the generators for
+\caption{Learned generator: mutants killed by pools of the same size (360 programs, 120 per profile). Dev: 119 Rocket and
+120 BOOM development mutants never trained on; published: Encarsia's 30 bugs per core, held out. Interval: difference to the generators for
 2{,}000 random pools of 60 programs per profile.}\label{tab:learned}
 \setlength{\tabcolsep}{3pt}
 \begin{tabular}{@{}llccc@{}}
 \toprule
 Pool & & dev killed & $\Delta$ vs gen.\ (95\%) & published\\
 \midrule
+\multicolumn{5}{@{}l}{\emph{Rocket}}\\
 Generators & & 44 & & 16\\
 11M & pretrained & 45 & $+1.6\,[-1,+4]$ & 16\\
     & fine-tuned (DPO) & 45 & $+1.0\,[-2,+3]$ & 16\\
 85M & pretrained & 44 & $+0.9\,[-1,+3]$ & 17\\
     & fine-tuned (DPO) & 45 & $+1.0\,[-1,+3]$ & 16\\
 11M & on-policy round & 45 & $+1.5\,[-1,+4]$ & 17\\
+\midrule
+\multicolumn{5}{@{}l}{\emph{BOOM}}\\
+Generators & & 46 & & 18\\
+11M & fine-tuned (DPO) & 47 & $+0.9\,[-2,+4]$ & 18\\
+85M & fine-tuned (DPO) & 46 & $-0.1\,[-3,+3]$ & 19\\
 \bottomrule
 \end{tabular}
 \end{table}
-Table~\ref{tab:learned} gives the outcome on Rocket. A model trained from scratch writes programs that pass the gate (over 98\% of grammar-constrained samples)
+Table~\ref{tab:learned} gives the outcome. A model trained from scratch writes programs that pass the gate (over 98\% of grammar-constrained samples)
 and kill as many held-out mutants as the three generators it learned from, but not significantly more: every interval includes zero,
 and fine-tuning on kills changes little. The reason is visible in the data: the preference signal exists only for mutants that some
 pool program already kills, so the model learns the pool's best programs rather than new ones. The one difference on published bugs is
 Rocket mix-up~9, which none of DifuzzRTL, ProcessorFuzz and Cascade detects: two samples of the 85M model kill it (a register
 mismatch, reproduced in a separate run) and none of the 360 pool programs does, although our longer campaigns with the extended
-and LLM-template profiles also find it (Table~\ref{tab:rocket}), so it is not beyond our generators, only rare in a 360-program pool. To create the missing signal we
+and LLM-template profiles also find it (Table~\ref{tab:rocket}), so it is not beyond our generators, only rare in a 360-program pool. BOOM agrees: no interval
+excludes zero, and the 85M model's extra published bug, conditional~4, is one our LLM-template campaign finds on every seed. To create the missing signal we
 labelled 720 of the model's own samples against 100 per core and class of the training mutants no generator program kills
 (on-policy round); this found 2 new Rocket kills and, at first, 25 on BOOM, of which 21 turned out to need \code{fsqrt} and
 \code{fdiv.d}: the model had learned them from Rocket's templates, and the harness did not apply BOOM's quirk filter to model-written
-bodies. Under equal rules 4 BOOM kills remain; the filter is now enforced, and BOOM is being re-evaluated. The episode is a measured
+bodies. Under equal rules 4 BOOM kills remain; the filter is now enforced, and the BOOM rows of Table~\ref{tab:learned} use it. The episode is a measured
 instance of what Sec.~\ref{sec:soundness} filters for: BOOM's divide and square-root unit is untested by every generator here and
 by Cascade, which filters it as well; the gate mode of Sec.~\ref{sec:soundness} lifts that restriction. Retrained on these labels
 and its own kills (Table~\ref{tab:learned}), the 11M model gains $+1.5$ mutants, still within the noise.
@@ -969,7 +976,7 @@ derived only from measured ISA gaps nearly match a hand-designed extension and f
 requests. ChipFuzzer still reports more bugs per core, and our loop is far slower than FPGA fuzzers. Two first steps beyond
 this are measured: a dual-hart PicoRV32 whose arbiter log makes concurrency failures replayable, which lets delta debugging shrink
 timing-sensitive failures to a few lines where free-running minimisation stalls; and a small generator trained from scratch on
-mutant kills, which matches the generators it learned from on held-out Rocket mutants but needs signal beyond the mutants the
+mutant kills, which matches the generators it learned from on held-out Rocket and BOOM mutants but needs signal beyond the mutants the
 pool already kills to do better. The next steps are on-policy rounds for that
 generator, certified repair for the larger cores, and the FPGA stages of Sec.~\ref{sec:fpga}.
 
