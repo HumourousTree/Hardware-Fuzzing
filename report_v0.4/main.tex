@@ -825,9 +825,11 @@ and its own kills (Table~\ref{tab:learned}), the 11M model gains $+1.5$ mutants,
 
 We also tried telling the model where the bug is. Diffing every mutant against its bug-free netlist locates it to a module
 (all 60 published bugs, 1,577 of 1,595 training and development mutants), and a control token per module class conditions training
-and sampling. The model learns to ignore the token: conditioning on the right module changes the likelihood of a killer by
+and sampling. The model barely uses the token: conditioning on the right module changes the likelihood of a killer by
 $\pm0.05$ nats per program, the instruction mix of the samples is the same for every module, and classifier-free guidance does not
-recover a difference. The data explains why: killers of one module's mutants differ from the pool only slightly in instruction
+recover a difference. In kill rates, programs sampled for a mutant's module kill it slightly more often than the same
+model's untargeted programs on the Rocket development mutants ($+1.4$ percentage points per program, 95\% interval $[+0.3,+2.7]$,
+almost all from the multiplier--divider), but not on the 30 published bugs ($-0.6\,[-2.4,+1.2]$, 17 bugs either way). The data explains why: killers of one module's mutants differ from the pool only slightly in instruction
 frequencies (e.g.\ 20\% against 13\% compressed instructions for the instruction expander), and the same programs kill mutants in
 many modules. Kills of programs drawn from random generators carry little information about location; a location-aware generator
 needs training programs that are themselves specific to a module.
