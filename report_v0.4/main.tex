@@ -58,7 +58,10 @@ ProcessorFuzz on Rocket (one bug short of Cascade) and exceeds all three on BOOM
 \the\numexpr\GenRocketFlashBeyond+\GenBoomFlashBeyond\relax{} bugs none of the three detects, with a few free-tier requests and minutes
 per bug. ChipFuzzer reports more (20 per core) with commercial models and 24\,h per bug. Every detection is replayed on its bug-free
 core; these checks exposed five Rocket and BOOM floating-point and CSR behaviours that differ from Spike and would otherwise have been
-reported as bugs. We close with the capabilities BenchFuzz lacks and a roadmap to FPGA acceleration.
+reported as bugs. A dual-hart PicoRV32 whose arbiter log is replayed lets delta debugging shrink timing-sensitive concurrency
+failures to 2--13 lines, and an 11M--85M-parameter generator trained from scratch on mutant kills matches, but does not yet beat,
+the generators it learned from on held-out Rocket mutants. We close with the capabilities BenchFuzz lacks and a
+roadmap to FPGA acceleration.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -98,6 +101,8 @@ mux-toggle, register-toggle), budgets and reference simulators, so a table that 
   \item A \textbf{head-to-head comparison on the 60 Rocket and BOOM bugs of Encarsia} against per-bug results of DifuzzRTL,
         ProcessorFuzz and Cascade and counts reported by ChipFuzzer, including \textbf{LLM-guided generation from measured ISA gaps}
         (Sec.~\ref{sec:sota}), with an explicit account of where BenchFuzz falls short (Sec.~\ref{sec:capabilities}).
+  \item A \textbf{dual-hart system with a replayable grant log} (Sec.~\ref{sec:dual}) and a \textbf{generator trained from
+        scratch on mutant kills}, evaluated on held-out mutants and the published bugs (Sec.~\ref{sec:learned}).
 \end{itemize}
 
 %% =====================================================================
@@ -588,6 +593,31 @@ of \HybSeeds{} seeds respectively. These are toggle and branch points reached in
 evidence that target-guided prompting works. On this DUT target-guided prompting cannot pay off because the
 targets it chooses are unreachable; the method needs a core whose uncovered logic is reachable, or a target filter that excludes
 configuration-dead code first.
+
+\subsection{Two harts: making concurrency failures replayable}\label{sec:dual}
+Multi-hart fuzzers report that their failures cannot be replayed deterministically~\cite{hartbreaker}, which rules out
+minimisation and repair. We built the smallest system in which that changes: two unmodified PicoRV32 cores with private program
+regions and a shared data region behind one round-robin arbiter, plus an \code{amoswap.w} unit per hart on PicoRV32's co-processor
+interface (the core is not modified). With no caches and one bus the system is sequentially consistent, so the arbiter's grant log
+is a total order of all data accesses: a reference that runs each hart on the RV32IM model and performs loads, stores and atomics in
+grant-log order reproduces the run exactly, and both RVFI streams are checked per retirement as for one core. The log itself is
+also checked (each data grant is the hart's next access; an atomic's read and write are adjacent; a hart still waiting at the end
+is starved, separated from a program that never terminates). A replay input forces the recorded order of \emph{data} grants while
+fetches stay free, which is what keeps a recorded order valid while a program is being shrunk. Weak-memory bugs, HartBreaker's
+class, cannot occur in this system and are out of scope.
+
+On the bug-free system, 500 random program pairs (private work, shared loads and stores, spinlocks with bounded retries, flag
+handshakes, same-word bursts) under four memory timings gave 2{,}000 runs and no mismatch; in 492 pairs the access order changes
+with the timing, so the oracle sees many interleavings. Of ten one-line concurrency bugs in the arbiter and the atomic unit, eight
+are detected, each within the first two pairs. The two misses are explained: a starvation bug only replaces round-robin by a
+legal fixed priority (a liveness bug, invisible with bounded loops), and a lost write needs two pending data requests at one grant,
+which this system never produces (the dual-hart analogue of an equivalent mutant). A detected failure re-run under 16 other
+timings reproduces 16/16 with the recorded order and 14/16 without it for the two narrow races. The order matters most during
+minimisation, where a candidate counts only if it fails with the original kind on the buggy system \emph{and} passes on the
+bug-free one: for the three timing-sensitive bugs, delta debugging with the forced order reaches 2, 5 and 13 source lines, while
+free-running minimisation exhausts its 300-test budget at 13, 13 and 19 lines; for the five bugs that fire whenever the code runs,
+both reach a few lines (free-running is shorter for two of them, since forcing an order also constrains which lines can go).
+
 %% =====================================================================
 \section{Comparison with the State of the Art}\label{sec:sota}
 %% =====================================================================
@@ -732,6 +762,57 @@ ProcessorFuzz and Cascade detects (M: mix-up, C: conditional).}\label{tab:llmgen
 \gen{tab_llmgen.tex}
 \end{table*}
 
+\subsection{A small generator trained on mutant kills}\label{sec:learned}
+GoldenFuzz and Lyra train generators from scratch on coverage~\cite{goldenfuzz,lyra}; we train one on \emph{kills}, the signal
+the benchmark itself measures, and evaluate it on bugs it never saw. \emph{Mutants.} Encarsia's injector applied to the Rocket and
+BOOM netlists gives 828 and 906 signal mix-up candidates (761 and 891 distinct netlists) and 406 and 516 broken conditionals; we
+sample 400 per core and class (395 for Rocket conditionals), drop duplicates by netlist hash, and exclude any netlist identical to a
+published bug, which stays held out. 15\% of the mutants form a development split. The conditional pass of the injector crashed
+after a few dozen candidates: \code{std::vector::erase(end())}, undefined behaviour, which we patched and reported upstream.
+\emph{Labels.} Every mutant is simulated against 360 gated programs per core (120 each from the random, extended and LLM-template
+generators; Spike and the bug-free core agree and stop), so a program cannot ``kill'' by hanging or by an implementation-defined
+difference: 183 and 112 Rocket and 210 and 62 BOOM mutants (mix-up, conditional) are killed; the rest are unkilled and possibly
+equivalent, never training targets. \emph{Model.} Program bodies are tokenised by ISA field (mnemonic, register, CSR, rounding
+mode, label, immediates as sign and hex digits; 607 tokens, lossless) and placed in the same harness as every generator. A decoder
+with 11M or 85M parameters is pretrained on 400k generator bodies (127M tokens), fine-tuned on pool programs weighted by the training
+mutants they kill, then preference-optimised (DPO) on killer/non-killer pairs. Pretraining reaches the generators' entropy floor:
+validation loss 1.869 (11M) against 1.864 (85M). \emph{Decoding} is constrained by an ISA grammar derived from the generators
+(operand signatures, immediate ranges with a lookahead that never dead-ends, register sets of compressed instructions, the harness
+rules); it accepts all unseen generator bodies, and with it every sample assembles (4{,}608 of 4{,}608 per model) against 90.6--92.6\%
+without it, at about 10\% extra decoding time.
+
+\begin{table}[t]
+\centering\scriptsize
+\caption{Learned generator on Rocket: mutants killed by pools of the same size (360 programs, 120 per profile). Dev: 119
+development mutants never trained on; published: Encarsia's 30 Rocket bugs, held out. Interval: difference to the generators for
+2{,}000 random pools of 60 programs per profile.}\label{tab:learned}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}llccc@{}}
+\toprule
+Pool & & dev killed & $\Delta$ vs gen.\ (95\%) & published\\
+\midrule
+Generators & & 44 & & 16\\
+11M & pretrained & 45 & $+1.6\,[-1,+4]$ & 16\\
+    & fine-tuned (DPO) & 45 & $+1.0\,[-2,+3]$ & 16\\
+85M & pretrained & 44 & $+0.9\,[-1,+3]$ & 17\\
+    & fine-tuned (DPO) & 45 & $+1.0\,[-1,+3]$ & 16\\
+\bottomrule
+\end{tabular}
+\end{table}
+Table~\ref{tab:learned} gives the outcome on Rocket. A model trained from scratch writes programs that pass the gate (over 98\% of grammar-constrained samples)
+and kill as many held-out mutants as the three generators it learned from, but not significantly more: every interval includes zero,
+and fine-tuning on kills changes little. The reason is visible in the data: the preference signal exists only for mutants that some
+pool program already kills, so the model learns the pool's best programs rather than new ones. The one difference on published bugs is
+Rocket mix-up~9, which none of DifuzzRTL, ProcessorFuzz and Cascade detects: two samples of the 85M model kill it (a register
+mismatch, reproduced in a separate run) and none of the 360 pool programs does, although our longer campaigns with the extended
+and LLM-template profiles also find it (Table~\ref{tab:rocket}), so it is not beyond our generators, only rare in a 360-program pool. To create the missing signal we
+labelled 720 of the model's own samples against 100 per core and class of the training mutants no generator program kills
+(on-policy round); this found 2 new Rocket kills and, at first, 25 on BOOM, of which 21 turned out to need \code{fsqrt} and
+\code{fdiv.d}: the model had learned them from Rocket's templates, and the harness did not apply BOOM's quirk filter to model-written
+bodies. Under equal rules 4 BOOM kills remain; the filter is now enforced, and BOOM is being re-evaluated. The episode is a measured
+instance of what Sec.~\ref{sec:soundness} filters for: BOOM's divide and square-root unit is untested by every generator here and
+by Cascade, which filters it as well.
+
 \subsection{Soundness: what calibration and replay caught}\label{sec:soundness}
 \begin{figure}[t]
 \centering\figpdf{figures/fig_soundness.pdf}{\columnwidth}
@@ -784,12 +865,14 @@ minimisation with a 1-minimality check, and gated repair whose accepted patches 
 system repairs RTL, and its LLM output, for generation and for repair, is never trusted without a validator or a proof.
 
 Where it falls short is equally clear. (i)~\emph{Bugs per core:} ChipFuzzer reports more Encarsia bugs on both cores (Sec.~\ref{sec:glance}).
-(ii)~\emph{Coverage feedback and learned generators:} on Rocket and BOOM our generator is random plus LLM templates, without the coverage
-feedback of DifuzzRTL, ProcessorFuzz or ChipFuzzer and without a trained generator as in GenHuzz, GoldenFuzz or Lyra. (iii)~\emph{Throughput:}
+(ii)~\emph{Coverage feedback and learned generators:} on Rocket and BOOM our generators are random plus LLM templates, without the
+coverage feedback of DifuzzRTL, ProcessorFuzz or ChipFuzzer; our kill-trained generator (Sec.~\ref{sec:learned}) so far only matches
+them, where GenHuzz, GoldenFuzz and Lyra report gains from training. (iii)~\emph{Throughput:}
 our software loop executes \TputSoloRandom{} (random) and \TputSoloMutation{} (mutation) instructions per second in one process
 (Fig.~\ref{fig:tput}), below Cascade's 2{,}489 and two to three orders of magnitude below TurboFuzz; FPGA acceleration (Lyra,
 TurboFuzz) exists only as our roadmap. (iv)~\emph{Scope:} lockstep checking, minimisation and certified repair are implemented for
-PicoRV32 only; atomics, interrupts and multiple harts (HartBreaker) are not covered.
+PicoRV32 only; multiple harts are covered only by a two-hart PicoRV32 system with one swap atomic and no caches
+(Sec.~\ref{sec:dual}), so the weak-memory bugs HartBreaker finds are out of reach, and interrupts are not covered.
 \begin{figure}[t]
 \centering\figpdf{figures/fig_throughput.pdf}{\columnwidth}
 \caption{Executed instructions per second: published (TurboFuzz Table~I) and measured for our software loop (one process).}\label{fig:tput}
@@ -833,6 +916,11 @@ interrupts, compressed ISA) are invisible by construction.
 deviation. The Rocket and BOOM comparison (Sec.~\ref{sec:sota}) uses an end-state oracle, much smaller budgets than the published
 24\,h runs, a hand-designed extension written after the Rocket misses were analysed, and filters for core deviations that also hide
 bugs needing those instructions; ChipFuzzer's counts are aggregate and unverifiable per bug.
+\emph{Learned generator.} Unkilled mutants may be equivalent (Encarsia proves observability with a commercial tool; we cannot);
+the development split chooses nothing yet, so it is effectively a second test set; fine-tuning runs before the harness fixes of
+Sec.~\ref{sec:learned} trained on partly truncated bodies (about 20\% of pool programs lost their first lines), which may have
+weakened them; the one published-bug difference rests on two samples.
+\emph{Dual hart.} One small in-order core pair, one atomic, sequential consistency by construction, and ten injected bugs of our own.
 \emph{LLM.} The pass@$k$ results use one small free-tier model (\LlmModel), five samples per bug and one prompt format; the stronger
 model (\LlmStrongModel) has so far covered only \LlmStrongBugs{} bugs because of its daily quota, and provider-side model updates make exact replication impossible. The
 injected bugs and PicoRV32 itself are public, so the model may have seen the golden code; the blind control bounds how much repair
@@ -850,10 +938,12 @@ Third, on the 60 Rocket and BOOM bugs of Encarsia, the instruction classes a gen
 generator with a calibrated, replayed oracle matches DifuzzRTL and ProcessorFuzz on Rocket and exceeds all three published fuzzers on
 BOOM, and LLM-written templates
 derived only from measured ISA gaps nearly match a hand-designed extension and find bugs none of them reports, with a few free-tier
-requests. ChipFuzzer still reports more bugs per core, and our loop is far slower than FPGA fuzzers. The next steps follow from these
-gaps: a small, locally trained generator rewarded for killing injected mutants, with escalation to larger models only for what it
-cannot reach; certified repair for the larger cores; a dual-hart harness whose arbiter log makes concurrency failures replayable and
-therefore minimisable; and the FPGA stages of Sec.~\ref{sec:fpga}.
+requests. ChipFuzzer still reports more bugs per core, and our loop is far slower than FPGA fuzzers. Two first steps beyond
+this are measured: a dual-hart PicoRV32 whose arbiter log makes concurrency failures replayable, which lets delta debugging shrink
+timing-sensitive failures to a few lines where free-running minimisation stalls; and a small generator trained from scratch on
+mutant kills, which matches the generators it learned from on held-out Rocket mutants but needs signal beyond the mutants the
+pool already kills to do better. The next steps are on-policy rounds for that
+generator, certified repair for the larger cores, and the FPGA stages of Sec.~\ref{sec:fpga}.
 
 \section*{Artifact}
 {\sloppy
