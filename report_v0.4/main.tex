@@ -58,7 +58,8 @@ ProcessorFuzz on Rocket (one bug short of Cascade) and exceeds all three on BOOM
 \the\numexpr\GenRocketFlashBeyond+\GenBoomFlashBeyond\relax{} bugs none of the three detects, with a few free-tier requests and minutes
 per bug. ChipFuzzer reports more (20 per core) with commercial models and 24\,h per bug. Every detection is replayed on its bug-free
 core; these checks exposed five Rocket and BOOM floating-point and CSR behaviours that differ from Spike and would otherwise have been
-reported as bugs. A dual-hart PicoRV32 whose arbiter log is replayed lets delta debugging shrink timing-sensitive concurrency
+reported as bugs, and applied to each program instead of filtering those behaviours they add a BOOM bug none of the three detects
+(\the\numexpr\GateBoomUnionMix+\GateBoomUnionCond\relax{} of 30 BOOM bugs). A dual-hart PicoRV32 whose arbiter log is replayed lets delta debugging shrink timing-sensitive concurrency
 failures to 2--13 lines, and an 11M--85M-parameter generator trained from scratch on mutant kills matches, but does not yet beat,
 the generators it learned from on held-out Rocket mutants. We close with the capabilities BenchFuzz lacks and a
 roadmap to FPGA acceleration.
@@ -796,6 +797,7 @@ Generators & & 44 & & 16\\
     & fine-tuned (DPO) & 45 & $+1.0\,[-2,+3]$ & 16\\
 85M & pretrained & 44 & $+0.9\,[-1,+3]$ & 17\\
     & fine-tuned (DPO) & 45 & $+1.0\,[-1,+3]$ & 16\\
+11M & on-policy round & 45 & $+1.5\,[-1,+4]$ & 17\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -811,7 +813,17 @@ labelled 720 of the model's own samples against 100 per core and class of the tr
 \code{fdiv.d}: the model had learned them from Rocket's templates, and the harness did not apply BOOM's quirk filter to model-written
 bodies. Under equal rules 4 BOOM kills remain; the filter is now enforced, and BOOM is being re-evaluated. The episode is a measured
 instance of what Sec.~\ref{sec:soundness} filters for: BOOM's divide and square-root unit is untested by every generator here and
-by Cascade, which filters it as well.
+by Cascade, which filters it as well; the gate mode of Sec.~\ref{sec:soundness} lifts that restriction. Retrained on these labels
+and its own kills (Table~\ref{tab:learned}), the 11M model gains $+1.5$ mutants, still within the noise.
+
+We also tried telling the model where the bug is. Diffing every mutant against its bug-free netlist locates it to a module
+(all 60 published bugs, 1,577 of 1,595 training and development mutants), and a control token per module class conditions training
+and sampling. The model learns to ignore the token: conditioning on the right module changes the likelihood of a killer by
+$\pm0.05$ nats per program, the instruction mix of the samples is the same for every module, and classifier-free guidance does not
+recover a difference. The data explains why: killers of one module's mutants differ from the pool only slightly in instruction
+frequencies (e.g.\ 20\% against 13\% compressed instructions for the instruction expander), and the same programs kill mutants in
+many modules. Kills of programs drawn from random generators carry little information about location; a location-aware generator
+needs training programs that are themselves specific to a module.
 
 \subsection{Soundness: what calibration and replay caught}\label{sec:soundness}
 \begin{figure}[t]
@@ -828,9 +840,23 @@ double-precision division disagrees with Spike in every rounding mode (last-bit 
 illegal-instruction exception; (4)~BOOM's single-precision division disagrees on operands that LLM templates produce (14 and 16
 rejected detections in two runs); and (5)~a handful of behaviours the ISA leaves to the implementation (reset value of
 \code{mstatus.MPP}, \code{mtval} after \code{ebreak}, WARL widths, conservative \code{FS} dirtiness, Spike's always-pending timer).
-(2)--(4) are deviations of the BOOM version Encarsia and Cascade use; minimal reproducers confirm (1) and (3). We filter them on the
-affected core only (Cascade likewise excludes FP division on BOOM~\cite{encarsia}), which also hides bugs that need these
+(2)--(4) are deviations of the BOOM version Encarsia and Cascade use; minimal reproducers confirm (1) and (3). We first filtered them on
+the affected core (Cascade likewise excludes FP division on BOOM~\cite{encarsia}), which also hides bugs that need these
 instructions. Calibration found (2), (3) and (5); (1) and (4) appeared only in replay, which is why every reported program is replayed.
+
+\paragraph*{Gate mode} The filter can be replaced by the replay rule itself, applied per program: keep the instructions, and
+re-run every mismatch at once on the bug's bug-free core; it counts only if that core agrees with Spike. Programs on which the
+bug-free core disagrees are skipped and counted (\GateBoomSkipPct\% on BOOM). Random draws are unchanged, so each seed produces
+the same programs up to the formerly replaced lines. On BOOM this finds \the\numexpr\GateBoomUnionMix+\GateBoomUnionCond\relax{}
+of 30 bugs against \the\numexpr\FiltBoomUnionMix+\FiltBoomUnionCond\relax{} with the filter (Table~\ref{tab:gate}), all
+\GateBoomDetConfirmed{} detections confirmed by replay and none lost. The gain is mix-up~3 (\GateBoomGained), an FP division
+whose result is zero, which none of DifuzzRTL, ProcessorFuzz and Cascade detects; every profile finds it on 5/5 seeds, the
+LLM-template profile within 2--29 programs. With it, \GateBoomBeyond{} BOOM bugs (\GateBoomBeyondList) are beyond all three.
+\begin{table}[t]
+\centering\scriptsize
+\caption{BOOM, 30 published bugs, 5 seeds per bug: bugs detected with the quirk filter and in gate mode (replay-confirmed).}\label{tab:gate}
+\gen{tab_gate.tex}
+\end{table}
 
 \subsection{Capabilities, and where BenchFuzz falls short}\label{sec:capabilities}
 \begin{figure*}[t]
@@ -914,12 +940,14 @@ covergroups are our own; $C_U$ depends on weights. Detection means a lockstep mi
 interrupts, compressed ISA) are invisible by construction.
 \emph{External.} The detailed studies use one small in-order core in one configuration; bugs are injected, except P6 and the FENCE
 deviation. The Rocket and BOOM comparison (Sec.~\ref{sec:sota}) uses an end-state oracle, much smaller budgets than the published
-24\,h runs, a hand-designed extension written after the Rocket misses were analysed, and filters for core deviations that also hide
-bugs needing those instructions; ChipFuzzer's counts are aggregate and unverifiable per bug.
+24\,h runs, a hand-designed extension written after the Rocket misses were analysed, and, on Rocket and in most BOOM
+tables, filters for core deviations that also hide bugs needing those instructions (gate mode, measured on BOOM only, removes
+the filter at the cost of skipped programs); ChipFuzzer's counts are aggregate and unverifiable per bug.
 \emph{Learned generator.} Unkilled mutants may be equivalent (Encarsia proves observability with a commercial tool; we cannot);
 the development split chooses nothing yet, so it is effectively a second test set; fine-tuning runs before the harness fixes of
 Sec.~\ref{sec:learned} trained on partly truncated bodies (about 20\% of pool programs lost their first lines), which may have
-weakened them; the one published-bug difference rests on two samples.
+weakened them; the one published-bug difference rests on two samples; the location result covers one way of conditioning
+(a module token on kills of random-pool programs) and one 11M model.
 \emph{Dual hart.} One small in-order core pair, one atomic, sequential consistency by construction, and ten injected bugs of our own.
 \emph{LLM.} The pass@$k$ results use one small free-tier model (\LlmModel), five samples per bug and one prompt format; the stronger
 model (\LlmStrongModel) has so far covered only \LlmStrongBugs{} bugs because of its daily quota, and provider-side model updates make exact replication impossible. The
