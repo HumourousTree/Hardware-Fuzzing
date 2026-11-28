@@ -722,7 +722,8 @@ never earlier, later in \CovRocketLater{} runs, and costs
 prologue and register dump alone suffice.
 
 \paragraph*{Speed and checkpoints} Simulators at -O1 (Cascade uses -O0) give identical campaigns, \SpeedRocketFactor$\times$ (Rocket)
-and \SpeedBoomFactor$\times$ (BOOM) faster. Dumping the registers after every generator block is sound but finds no new bug on Rocket,
+and \SpeedBoomFactor$\times$ (BOOM) faster; stopping Spike at the end of the program instead of its next poll brings Rocket to
+\SpeedRocketTotal$\times$ in total, again with identical results. Dumping the registers after every generator block is sound but finds no new bug on Rocket,
 costs \CkRocketSlowdown$\times$, and hides one bug on all seeds: the dump between a divide and a back-to-back write of the same register
 stalls on the divide, so per-instruction checking needs a passive commit trace.
 
@@ -918,7 +919,7 @@ Where it falls short is equally clear. (i)~\emph{Bugs per core:} ChipFuzzer repo
 feedback adds nothing on Rocket (Sec.~\ref{sec:rocket}), and our kill-trained generator (Sec.~\ref{sec:learned}) so far only matches
 them, where GenHuzz, GoldenFuzz and Lyra report gains from training. (iii)~\emph{Throughput:}
 our software loop executes \TputSoloRandom{} (random) and \TputSoloMutation{} (mutation) instructions per second in one process
-(Fig.~\ref{fig:tput}; on Rocket \SpeedRocketOone\,s per program), below Cascade's 2{,}489 and two to three orders of magnitude below TurboFuzz; FPGA acceleration (Lyra,
+(Fig.~\ref{fig:tput}; on Rocket \SpeedRocketNow\,s per program), below Cascade's 2{,}489 and two to three orders of magnitude below TurboFuzz; FPGA acceleration (Lyra,
 TurboFuzz) exists only as our roadmap. (iv)~\emph{Scope:} lockstep checking and certified repair are implemented for
 PicoRV32 only; multiple harts are covered only by a two-hart PicoRV32 system with one swap atomic and no caches
 (Sec.~\ref{sec:dual}), so the weak-memory bugs HartBreaker finds are out of reach, and interrupts are not covered.
