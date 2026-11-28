@@ -712,6 +712,15 @@ Fig.~\ref{fig:boom}): more mix-ups than any published fuzzer and every condition
 fuzzer finds and we miss is mix-up~\BoomAnyMixMissedList. The hand-designed extension adds nothing here. Only \BoomAllCond{} of BOOM's
 15 conditionals are found by any fuzzer; the rest sit in the branch queues, the CSR file and the reorder buffer.
 
+\paragraph*{Coverage feedback} On Rocket, programs that toggle a new single-bit signal of the bug's bug-free core (line coverage
+saturates within 100 programs) join a corpus, and 70\% of later programs mutate corpus programs over whole generator blocks. Paired on the same seeds (\CovRocketRuns{} runs), it finds the same \CovRocketBugs{} bugs and \CovRocketSeedDet{} seed detections, is
+never earlier, later in \CovRocketLater{} runs (those in which a mutation came before the detection), and costs
+\CovRocketSlowdown$\times$ per program.
+
+\paragraph*{Minimisation} Rocket detections shrink as PicoRV32's (blocks, then lines; the replay rule as the test): all \MinRocketCases{} recoverable detections of \MinRocketBugs{} bugs go from a median of \MinRocketOrigMedian{} body lines to
+\MinRocketMinMedian{} (at most \MinRocketMinMax), all 1-minimal, in a median of \MinRocketTestsMedian{} tests; for three bugs the
+prologue and register dump alone suffice.
+
 \begin{table}[t]
 \centering\scriptsize
 \caption{Encarsia's Rocket bugs: replay-confirmed detecting seeds out of \RocSeeds{} (median programs to the detection) for the random
@@ -856,8 +865,7 @@ instructions. Calibration found (2), (3) and (5); (1) and (4) appeared only in r
 
 \paragraph*{Gate mode} The filter can be replaced by the replay rule itself, applied per program: keep the instructions, and
 re-run every mismatch at once on the bug's bug-free core; it counts only if that core agrees with Spike. Programs on which the
-bug-free core disagrees are skipped and counted (\GateBoomSkipPct\% on BOOM). Random draws are unchanged, so each seed produces
-the same programs up to the formerly replaced lines. On BOOM this finds \the\numexpr\GateBoomUnionMix+\GateBoomUnionCond\relax{}
+bug-free core disagrees are skipped and counted (\GateBoomSkipPct\% on BOOM). On BOOM this finds \the\numexpr\GateBoomUnionMix+\GateBoomUnionCond\relax{}
 of 30 bugs against \the\numexpr\FiltBoomUnionMix+\FiltBoomUnionCond\relax{} with the filter (Table~\ref{tab:gate}), all
 \GateBoomDetConfirmed{} detections confirmed by replay and none lost. The gain is mix-up~3 (\GateBoomGained), an FP division
 whose result is zero, which none of DifuzzRTL, ProcessorFuzz and Cascade detects; every profile finds it on 5/5 seeds, the
@@ -872,8 +880,8 @@ LLM-template profile within 2--29 programs. With it, \GateBoomBeyond{} BOOM bugs
 \begin{figure*}[t]
 \centering\figpdf{figures/fig_capabilities.pdf}{0.92\textwidth}
 \caption{Capabilities of published processor fuzzers and BenchFuzz, as stated in the cited papers (``--'': not reported, to our
-reading). Partial for BenchFuzz: lockstep checking, coverage feedback, minimisation and certified repair are implemented for PicoRV32
-only.}\label{fig:capabilities}
+reading). Partial for BenchFuzz: lockstep checking and certified repair are implemented for PicoRV32 only; coverage feedback and
+minimisation also run on Rocket.}\label{fig:capabilities}
 \end{figure*}
 \begin{table*}[t]
 \centering\scriptsize
@@ -901,12 +909,12 @@ minimisation with a 1-minimality check, and gated repair whose accepted patches 
 system repairs RTL, and its LLM output, for generation and for repair, is never trusted without a validator or a proof.
 
 Where it falls short is equally clear. (i)~\emph{Bugs per core:} ChipFuzzer reports more Encarsia bugs on both cores (Sec.~\ref{sec:glance}).
-(ii)~\emph{Coverage feedback and learned generators:} on Rocket and BOOM our generators are random plus LLM templates, without the
-coverage feedback of DifuzzRTL, ProcessorFuzz or ChipFuzzer; our kill-trained generator (Sec.~\ref{sec:learned}) so far only matches
+(ii)~\emph{Coverage feedback and learned generators:} on Rocket and BOOM our generators are random plus LLM templates; coverage
+feedback adds nothing on Rocket (Sec.~\ref{sec:rocket}), and our kill-trained generator (Sec.~\ref{sec:learned}) so far only matches
 them, where GenHuzz, GoldenFuzz and Lyra report gains from training. (iii)~\emph{Throughput:}
 our software loop executes \TputSoloRandom{} (random) and \TputSoloMutation{} (mutation) instructions per second in one process
 (Fig.~\ref{fig:tput}), below Cascade's 2{,}489 and two to three orders of magnitude below TurboFuzz; FPGA acceleration (Lyra,
-TurboFuzz) exists only as our roadmap. (iv)~\emph{Scope:} lockstep checking, minimisation and certified repair are implemented for
+TurboFuzz) exists only as our roadmap. (iv)~\emph{Scope:} lockstep checking and certified repair are implemented for
 PicoRV32 only; multiple harts are covered only by a two-hart PicoRV32 system with one swap atomic and no caches
 (Sec.~\ref{sec:dual}), so the weak-memory bugs HartBreaker finds are out of reach, and interrupts are not covered.
 \begin{figure}[t]
@@ -957,7 +965,7 @@ the filter at the cost of skipped programs); ChipFuzzer's counts are aggregate a
 the development split chooses nothing yet, so it is effectively a second test set; fine-tuning runs before the harness fixes of
 Sec.~\ref{sec:learned} trained on partly truncated bodies (about 20\% of pool programs lost their first lines), which may have
 weakened them; the one published-bug difference rests on two samples; the location result covers one way of conditioning
-(a module token on kills of random-pool programs) and one 11M model.
+and one 11M model.
 \emph{Dual hart.} One small in-order core pair, one atomic, sequential consistency by construction, and ten injected bugs of our own.
 \emph{LLM.} The pass@$k$ results use one small free-tier model (\LlmModel), five samples per bug and one prompt format; the stronger
 model (\LlmStrongModel) has so far covered only \LlmStrongBugs{} bugs because of its daily quota, and provider-side model updates make exact replication impossible. The
@@ -977,17 +985,16 @@ generator with a calibrated, replayed oracle matches DifuzzRTL and ProcessorFuzz
 BOOM, and LLM-written templates
 derived only from measured ISA gaps nearly match a hand-designed extension and find bugs none of them reports, with a few free-tier
 requests. ChipFuzzer still reports more bugs per core, and our loop is far slower than FPGA fuzzers. Two first steps beyond
-this are measured: a dual-hart PicoRV32 whose arbiter log makes concurrency failures replayable, which lets delta debugging shrink
-timing-sensitive failures to a few lines where free-running minimisation stalls; and a small generator trained from scratch on
-mutant kills, which matches the generators it learned from on held-out Rocket and BOOM mutants but needs signal beyond the mutants the
-pool already kills to do better. The next steps are on-policy rounds for that
-generator, certified repair for the larger cores, and the FPGA stages of Sec.~\ref{sec:fpga}.
+this are measured: a dual-hart PicoRV32 whose replayable arbiter log lets delta debugging shrink timing-sensitive failures where
+free-running minimisation stalls, and a small generator trained on mutant kills that matches, but does not beat, the generators it
+learned from. The next steps are per-instruction checking and faster simulation on Rocket and BOOM, a training signal that rewards
+activating a bug and not only killing it, and the FPGA stages of Sec.~\ref{sec:fpga}.
 
 \section*{Artifact}
 {\sloppy
-Code, compact result logs (\code{results/v0.4}) and the generator of every table and figure: branch \code{v0.4-evaluation} of
-\url{https://github.com/HumourousTree/ml-guided-hardware-fuzzing}; \code{scripts/run_full_evaluation.sh} reruns everything and
-\code{tools/compare_literature.py} regenerates \code{paper/generated} and \code{paper/figures}.\par}
+Code, result logs (\code{results/}) and the generator of every table and figure: branch \code{v0.4-evaluation} of
+\url{https://github.com/HumourousTree/ml-guided-hardware-fuzzing}. A shell script reruns the PicoRV32 evaluation, GitHub workflows run
+the Rocket and BOOM campaigns, and \code{tools/compare_literature.py} regenerates every table and figure.\par}
 
 \begin{thebibliography}{99}\footnotesize
 \bibitem{chipfuzzer} K.~Wang, C.~Li, K.~Chang, S.~Cai, Y.~Han, Y.~Wang, ``When fuzzing meets understanding: LLM-driven semantic test
@@ -1024,20 +1031,12 @@ Code, compact result logs (\code{results/v0.4}) and the generator of every table
 
 \appendices
 \section{Bug-Suite Design Notes}\label{app:brief}
-\begin{itemize}
-  \item \emph{AND$\rightarrow$OR in \code{picorv32_pcpi_fast_mul}:} the module has only logical ANDs; the literal mutation is
-        equivalent on every valid program and observable only through illegal encodings (Sec.~\ref{sec:rq3}); an observable signedness
-        fault in the same module and a bitwise AND$\rightarrow$OR in the ALU are used.
-  \item \emph{Stuck-at on low \code{mem_addr} bits:} bits 1:0 are always zero under the word-aligned convention, so bit 2 is used.
-  \item \emph{\code{mem_ready} drops} are injected in the core's reaction to the testbench input (deterministic and intermittent variants).
-  \item \emph{Uncleared interrupt trap flags} are unobservable with \code{ENABLE_IRQ=0}; an uncleared \code{latched_branch} substitutes.
+\begin{itemize}\setlength{\itemsep}{0pt}\setlength{\parsep}{0pt}
+  \item \emph{AND$\rightarrow$OR in \code{picorv32_pcpi_fast_mul}:} the module has only logical ANDs, whose mutation shows only on illegal encodings
+        (Sec.~\ref{sec:rq3}); a signedness fault there and a bitwise AND$\rightarrow$OR in the ALU are used instead.
+  \item \emph{Stuck-at on low \code{mem_addr} bits:} bits 1:0 are always zero (word-aligned), so bit 2 is used.
+  \item \emph{\code{mem_ready} drops} are injected where the core reacts to the testbench (deterministic and intermittent).
+  \item \emph{Uncleared interrupt trap flags} cannot be observed with \code{ENABLE_IRQ=0}; \code{latched_branch} is used instead.
 \end{itemize}
 
-\section{Reproducibility}
-{\scriptsize\begin{tabular}{@{}l@{}}
-\code{python3 tools/fetch_upstream.py --commit ef203c2}\\
-\code{bash scripts/run_full_evaluation.sh 7}\\
-\code{python3 -m harness.template_repair --budget 30}\\
-\code{python tools/compare_literature.py}\\
-\end{tabular}}
 \end{document}
