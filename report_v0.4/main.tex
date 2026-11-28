@@ -713,13 +713,18 @@ fuzzer finds and we miss is mix-up~\BoomAnyMixMissedList. The hand-designed exte
 15 conditionals are found by any fuzzer; the rest sit in the branch queues, the CSR file and the reorder buffer.
 
 \paragraph*{Coverage feedback} On Rocket, programs that toggle a new single-bit signal of the bug's bug-free core (line coverage
-saturates within 100 programs) join a corpus, and 70\% of later programs mutate corpus programs over whole generator blocks. Paired on the same seeds (\CovRocketRuns{} runs), it finds the same \CovRocketBugs{} bugs and \CovRocketSeedDet{} seed detections, is
-never earlier, later in \CovRocketLater{} runs (those in which a mutation came before the detection), and costs
+saturates) join a corpus that 70\% of later programs mutate by generator blocks. Paired on the same seeds (\CovRocketRuns{} runs), it finds the same \CovRocketBugs{} bugs and \CovRocketSeedDet{} seed detections, is
+never earlier, later in \CovRocketLater{} runs, and costs
 \CovRocketSlowdown$\times$ per program.
 
 \paragraph*{Minimisation} Rocket detections shrink as PicoRV32's (blocks, then lines; the replay rule as the test): all \MinRocketCases{} recoverable detections of \MinRocketBugs{} bugs go from a median of \MinRocketOrigMedian{} body lines to
 \MinRocketMinMedian{} (at most \MinRocketMinMax), all 1-minimal, in a median of \MinRocketTestsMedian{} tests; for three bugs the
 prologue and register dump alone suffice.
+
+\paragraph*{Speed and checkpoints} Simulators at -O1 (Cascade uses -O0) give identical campaigns, \SpeedRocketFactor$\times$ (Rocket)
+and \SpeedBoomFactor$\times$ (BOOM) faster. Dumping the registers after every generator block is sound but finds no new bug on Rocket,
+costs \CkRocketSlowdown$\times$, and hides one bug on all seeds: the dump between a divide and a back-to-back write of the same register
+stalls on the divide, so per-instruction checking needs a passive commit trace.
 
 \begin{table}[t]
 \centering\scriptsize
@@ -913,7 +918,7 @@ Where it falls short is equally clear. (i)~\emph{Bugs per core:} ChipFuzzer repo
 feedback adds nothing on Rocket (Sec.~\ref{sec:rocket}), and our kill-trained generator (Sec.~\ref{sec:learned}) so far only matches
 them, where GenHuzz, GoldenFuzz and Lyra report gains from training. (iii)~\emph{Throughput:}
 our software loop executes \TputSoloRandom{} (random) and \TputSoloMutation{} (mutation) instructions per second in one process
-(Fig.~\ref{fig:tput}), below Cascade's 2{,}489 and two to three orders of magnitude below TurboFuzz; FPGA acceleration (Lyra,
+(Fig.~\ref{fig:tput}; on Rocket \SpeedRocketOone\,s per program), below Cascade's 2{,}489 and two to three orders of magnitude below TurboFuzz; FPGA acceleration (Lyra,
 TurboFuzz) exists only as our roadmap. (iv)~\emph{Scope:} lockstep checking and certified repair are implemented for
 PicoRV32 only; multiple harts are covered only by a two-hart PicoRV32 system with one swap atomic and no caches
 (Sec.~\ref{sec:dual}), so the weak-memory bugs HartBreaker finds are out of reach, and interrupts are not covered.
@@ -987,16 +992,16 @@ derived only from measured ISA gaps nearly match a hand-designed extension and f
 requests. ChipFuzzer still reports more bugs per core, and our loop is far slower than FPGA fuzzers. Two first steps beyond
 this are measured: a dual-hart PicoRV32 whose replayable arbiter log lets delta debugging shrink timing-sensitive failures where
 free-running minimisation stalls, and a small generator trained on mutant kills that matches, but does not beat, the generators it
-learned from. The next steps are per-instruction checking and faster simulation on Rocket and BOOM, a training signal that rewards
-activating a bug and not only killing it, and the FPGA stages of Sec.~\ref{sec:fpga}.
+learned from. The next steps are passive per-instruction checking, faster reference simulation, a training signal that rewards
+activating a bug, and the FPGA stages (Sec.~\ref{sec:fpga}).
 
 \section*{Artifact}
 {\sloppy
-Code, result logs (\code{results/}) and the generator of every table and figure: branch \code{v0.4-evaluation} of
-\url{https://github.com/HumourousTree/ml-guided-hardware-fuzzing}. A shell script reruns the PicoRV32 evaluation, GitHub workflows run
-the Rocket and BOOM campaigns, and \code{tools/compare_literature.py} regenerates every table and figure.\par}
+Code, result logs (\code{results/}) and the generator of every table and figure (\code{tools/compare_literature.py}): branch
+\code{v0.4-evaluation} of \url{https://github.com/HumourousTree/ml-guided-hardware-fuzzing}. A shell script reruns the PicoRV32
+evaluation; GitHub workflows run the Rocket and BOOM campaigns.\par}
 
-\begin{thebibliography}{99}\footnotesize
+\begin{thebibliography}{99}\footnotesize\setlength{\itemsep}{0pt}
 \bibitem{chipfuzzer} K.~Wang, C.~Li, K.~Chang, S.~Cai, Y.~Han, Y.~Wang, ``When fuzzing meets understanding: LLM-driven semantic test
   generation for RTL verification,'' arXiv:2607.10340, Jul.\ 2026.
 \bibitem{cascade} F.~Solt, K.~Ceesay-Seitz, K.~Razavi, ``Cascade: CPU fuzzing via intricate program generation,'' in \emph{USENIX Security}, 2024.
@@ -1032,11 +1037,8 @@ the Rocket and BOOM campaigns, and \code{tools/compare_literature.py} regenerate
 \appendices
 \section{Bug-Suite Design Notes}\label{app:brief}
 \begin{itemize}\setlength{\itemsep}{0pt}\setlength{\parsep}{0pt}
-  \item \emph{AND$\rightarrow$OR in \code{picorv32_pcpi_fast_mul}:} the module has only logical ANDs, whose mutation shows only on illegal encodings
-        (Sec.~\ref{sec:rq3}); a signedness fault there and a bitwise AND$\rightarrow$OR in the ALU are used instead.
-  \item \emph{Stuck-at on low \code{mem_addr} bits:} bits 1:0 are always zero (word-aligned), so bit 2 is used.
-  \item \emph{\code{mem_ready} drops} are injected where the core reacts to the testbench (deterministic and intermittent).
-  \item \emph{Uncleared interrupt trap flags} cannot be observed with \code{ENABLE_IRQ=0}; \code{latched_branch} is used instead.
+  \item \emph{AND$\rightarrow$OR in \code{picorv32_pcpi_fast_mul}:} its ANDs are logical and their mutation shows only on illegal encodings
+        (Sec.~\ref{sec:rq3}), so a signedness fault and an ALU AND$\rightarrow$OR are used; the \code{mem_addr} stuck-at uses bit 2 (bits 1:0 are zero).
 \end{itemize}
 
 \end{document}
