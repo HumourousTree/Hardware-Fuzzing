@@ -242,11 +242,11 @@ $\mathrm{Ochiai}(\ell) = e_f / \sqrt{F (e_f + e_p)}$.
 Each bug is a list of exact-text edits applied to a fresh copy of the golden RTL (multi-edit bugs are applied in order; markers must be
 unique). Table~\ref{tab:e1} lists the suite. Tier L1 contains signal and operator faults, L2 control and block faults, and L3 system and
 protocol faults. Five legacy bugs come from the prototype; they contain conspicuous constants (for instance \code{latched_rd == 5}) that
-an LLM can spot by reading, so ten plain mutations were added. Three intended faults needed refinement (Appendix~\ref{app:brief}): the only AND operators in \code{picorv32_pcpi_fast_mul} are logical; mutating that decode term gives a mutant
+an LLM can spot by reading, so ten plain mutations were added. Three intended faults needed refinement: the only AND operators in \code{picorv32_pcpi_fast_mul} are logical; mutating that decode term gives a mutant
 that is equivalent on valid programs (Sec.~\ref{sec:rq3}), so we also add an observable signedness fault inside the same module and keep the bitwise AND$\rightarrow$OR in the ALU.
 \code{mem_ready} is a testbench input, so the handshake fault is placed in the core's reaction to it, in a deterministic and an
 intermittent (timing-gated) variant. Interrupt trap flags are unobservable with \code{ENABLE_IRQ=0} and no interrupt model in the
-reference, so an uncleared \code{latched_branch} flag substitutes.
+reference, so an uncleared \code{latched_branch} flag substitutes. The \code{mem_addr} stuck-at uses bit 2 (bits 1:0 are zero).
 
 \begin{table*}[t]
 \centering\scriptsize
@@ -768,7 +768,9 @@ outcome: on Rocket, the cheap model's templates add one mix-up and one condition
 model's templates find \GenRocketFlashMix{} mix-ups, almost the \GenRocketExtMix{} of the hand-designed extension; on BOOM, where the
 hand-designed extension adds nothing, they find a broken conditional in a branch queue that no published fuzzer and none of our other
 generators detects (on all five seeds, as a hang of the buggy core). The architecture therefore works on these cores, from a few
-free-tier requests, and its benefit grows with the model.
+free-tier requests, and its benefit grows with the model. Naming the modules where training mutants survive does not help
+(Rocket/BOOM bugs \TplRocketTgt/\TplBoomTgt{} vs \TplRocketCtl/\TplBoomCtl{} for an equal-budget control; \TplDevTgt{} vs
+\TplDevCtl{} held-out mutants killed there): the templates reach those modules but never set up debug triggers or ROB timing.
 
 \begin{table*}[t]
 \centering\scriptsize
@@ -875,7 +877,8 @@ bug-free core disagrees are skipped and counted (\GateBoomSkipPct\% on BOOM). On
 of 30 bugs against \the\numexpr\FiltBoomUnionMix+\FiltBoomUnionCond\relax{} with the filter (Table~\ref{tab:gate}), all
 \GateBoomDetConfirmed{} detections confirmed by replay and none lost. The gain is mix-up~3 (\GateBoomGained), an FP division
 whose result is zero, which none of DifuzzRTL, ProcessorFuzz and Cascade detects; every profile finds it on 5/5 seeds, the
-LLM-template profile within 2--29 programs. With it, \GateBoomBeyond{} BOOM bugs (\GateBoomBeyondList) are beyond all three.
+LLM-template profile within 2--29 programs. With it, \GateBoomBeyond{} BOOM bugs (\GateBoomBeyondList) are beyond all three. On Rocket it is
+\GateRocketSame{} to the filter at equal budget (\GateRocketDisagree{} disagreements in \GateRocketKPrograms{} programs).
 \begin{table}[t]
 \centering\scriptsize
 \caption{BOOM, 30 published bugs, 5 seeds per bug: bugs detected with the quirk filter and in gate mode (replay-confirmed).}\label{tab:gate}
@@ -1034,12 +1037,5 @@ evaluation; GitHub workflows run the Rocket and BOOM campaigns.\par}
 \bibitem{codex} M.~Chen \emph{et al.}, ``Evaluating large language models trained on code,'' arXiv:2107.03374, 2021.
 \bibitem{riscvformal} C.~Wolf, ``riscv-formal: RISC-V formal verification framework,'' \url{https://github.com/YosysHQ/riscv-formal}.
 \end{thebibliography}
-
-\appendices
-\section{Bug-Suite Design Notes}\label{app:brief}
-\begin{itemize}\setlength{\itemsep}{0pt}\setlength{\parsep}{0pt}
-  \item \emph{AND$\rightarrow$OR in \code{picorv32_pcpi_fast_mul}:} its ANDs are logical and their mutation shows only on illegal encodings
-        (Sec.~\ref{sec:rq3}), so a signedness fault and an ALU AND$\rightarrow$OR are used; the \code{mem_addr} stuck-at uses bit 2 (bits 1:0 are zero).
-\end{itemize}
 
 \end{document}
