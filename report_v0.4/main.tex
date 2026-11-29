@@ -789,8 +789,9 @@ published bug, which stays held out. 15\% of the mutants form a development spli
 after a few dozen candidates: \code{std::vector::erase(end())}, undefined behaviour, which we patched and reported upstream.
 \emph{Labels.} Every mutant is simulated against 360 gated programs per core (120 each from the random, extended and LLM-template
 generators; Spike and the bug-free core agree and stop), so a program cannot ``kill'' by hanging or by an implementation-defined
-difference: 183 and 112 Rocket and 210 and 62 BOOM mutants (mix-up, conditional) are killed; the rest are unkilled and possibly
-equivalent, never training targets. \emph{Model.} Program bodies are tokenised by ISA field (mnemonic, register, CSR, rounding
+difference: 183 and 112 Rocket and 210 and 62 BOOM mutants (mix-up, conditional) are killed; the rest are unkilled, never training targets.
+A module-level Yosys proof (\code{equiv\_induct}, every \code{\$pmux} read first-match as simulated; the SAT reading ``proved'' two published bugs)
+shows \EqProven{} of the \EqUnkilled{} unkilled equivalent, among them \EqDevRocket{} and \EqDevBoom{} development mutants, and none of the \EqPublished{} published bugs. \emph{Model.} Program bodies are tokenised by ISA field (mnemonic, register, CSR, rounding
 mode, label, immediates as sign and hex digits; 607 tokens, lossless) and placed in the same harness as every generator. A decoder
 with 11M or 85M parameters is pretrained on 400k generator bodies (127M tokens), fine-tuned on pool programs weighted by the training
 mutants they kill, then preference-optimised (DPO) on killer/non-killer pairs. Pretraining reaches the generators' entropy floor:
@@ -968,9 +969,9 @@ interrupts, compressed ISA) are invisible by construction.
 \emph{External.} The detailed studies use one small in-order core in one configuration; bugs are injected, except P6 and the FENCE
 deviation. The Rocket and BOOM comparison (Sec.~\ref{sec:sota}) uses an end-state oracle, much smaller budgets than the published
 24\,h runs, a hand-designed extension written after the Rocket misses were analysed, and, on Rocket and in most BOOM
-tables, filters for core deviations that also hide bugs needing those instructions (gate mode, measured on BOOM only, removes
+tables, filters for core deviations that also hide bugs needing those instructions (gate mode removes
 the filter at the cost of skipped programs); ChipFuzzer's counts are aggregate and unverifiable per bug.
-\emph{Learned generator.} Unkilled mutants may be equivalent (Encarsia proves observability with a commercial tool; we cannot);
+\emph{Learned generator.} Unkilled mutants not proven equivalent may still be (the proof is one-sided; Encarsia proves observability with a commercial tool);
 the development split chooses nothing yet, so it is effectively a second test set; fine-tuning runs before the harness fixes of
 Sec.~\ref{sec:learned} trained on partly truncated bodies (about 20\% of pool programs lost their first lines), which may have
 weakened them; the one published-bug difference rests on two samples; the location result covers one way of conditioning
