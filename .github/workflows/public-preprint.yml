@@ -1,0 +1,68 @@
+# Publishes the public preprint on Zenodo whenever the "Draft vX.Y" number in main.tex goes up.
+# Needs one repository secret: ZENODO_TOKEN (Zenodo > Applications > Personal access tokens,
+# scopes deposit:write and deposit:actions). Without it the workflow only builds and checks the PDF.
+name: Public preprint (Zenodo)
+
+on:
+  push:
+    branches: [main]
+    paths: ["**/main.tex"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Republish this version (e.g. v0.5). Leave empty for the normal rule."
+        required: false
+        default: ""
+      dry_run:
+        description: "Build and check only, do not touch Zenodo"
+        type: boolean
+        default: false
+
+concurrency:
+  group: public-preprint
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      ZENODO_TOKEN: ${{ secrets.ZENODO_TOKEN }}
+      FORCE_VERSION: ${{ inputs.version }}
+      DRY_RUN: ${{ inputs.dry_run || 'false' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Decide what to publish
+        id: sel
+        run: python3 .github/preprint/preprint.py select
+
+      - name: Create Zenodo draft and public sources
+        if: steps.sel.outputs.publish == 'true'
+        run: python3 .github/preprint/preprint.py prepare
+
+      - name: Compile the public PDF
+        if: steps.sel.outputs.publish == 'true'
+        uses: xu-cheng/latex-action@v3
+        with:
+          root_file: main.tex
+          working_directory: ${{ steps.sel.outputs.texdir }}
+
+      - name: Privacy check
+        if: steps.sel.outputs.publish == 'true'
+        run: |
+          sudo apt-get install -y -qq poppler-utils >/dev/null
+          cp "${{ steps.sel.outputs.texdir }}/main.pdf" "${{ steps.sel.outputs.pdf }}"
+          python3 .github/preprint/preprint.py check "${{ steps.sel.outputs.pdf }}"
+
+      - name: Keep a copy of the PDF
+        if: steps.sel.outputs.publish == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: public-preprint-${{ steps.sel.outputs.version }}
+          path: ${{ steps.sel.outputs.pdf }}
+
+      - name: Publish on Zenodo
+        if: steps.sel.outputs.publish == 'true'
+        run: python3 .github/preprint/preprint.py publish "${{ steps.sel.outputs.pdf }}"
