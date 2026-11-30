@@ -198,7 +198,10 @@ def cmd_prepare():
             dep = api("POST", f"/api/deposit/depositions/{st['latest_id']}/actions/newversion")
             draft = api("GET", dep["links"]["latest_draft"])
         draft_id = draft["id"]
-        doi = draft["metadata"]["prereserve_doi"]["doi"]
+        md = draft.get("metadata", {})
+        doi = (md.get("prereserve_doi") or {}).get("doi") or draft.get("doi") or md.get("doi")
+        if not doi:
+            sys.exit("Zenodo did not reserve a DOI for the draft")
     print(f"Draft {draft_id}, reserved DOI {doi}")
 
     # export the paper directory exactly as it was at that commit
