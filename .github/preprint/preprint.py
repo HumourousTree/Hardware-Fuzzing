@@ -127,6 +127,11 @@ def load_state():
 
 # ---------------------------------------------------------------- select
 def cmd_select():
+    if TOKEN:  # fail early, and on dry runs too, if the secret is missing scopes or expired
+        api("GET", "/api/deposit/depositions?size=1")
+        print("ZENODO_TOKEN accepted by Zenodo")
+    else:
+        print("No ZENODO_TOKEN secret: build and check only")
     tex = find_tex()
     current = version_at("HEAD", tex)
     latest_id, pub = published_version()
