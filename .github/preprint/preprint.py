@@ -27,7 +27,7 @@ from pathlib import Path
 
 ZENODO = os.environ.get("ZENODO_URL", "https://zenodo.org").rstrip("/")
 CONCEPT_ID = os.environ.get("ZENODO_CONCEPT_ID", "24692220")  # doi:10.5281/zenodo.24692220 (all versions)
-TOKEN = os.environ.get("ZENODO_TOKEN", "")
+TOKEN = os.environ.get("ZENODO_TOKEN", "").strip()  # pasted secrets often end in a newline
 DRY_RUN = os.environ.get("DRY_RUN", "false").lower() == "true" or not TOKEN
 BUILD = Path(os.environ.get("BUILD_DIR", "public_build"))
 STATE = BUILD / "state.json"
