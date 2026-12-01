@@ -24,6 +24,9 @@ import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
+
+SYD = ZoneInfo("Australia/Sydney")
 
 ZENODO = os.environ.get("ZENODO_URL", "https://zenodo.org").rstrip("/")
 CONCEPT_ID = os.environ.get("ZENODO_CONCEPT_ID", "24692220")  # doi:10.5281/zenodo.24692220 (all versions)
@@ -34,7 +37,7 @@ STATE = BUILD / "state.json"
 PDF_NAME = "Dalvi_BenchFuzz_preprint_{ver}.pdf"
 
 AFFILIATION = "Independent researcher, Sydney, Australia"
-UPDATED = "updated " + datetime.now(timezone.utc).strftime("%-d %B %Y")
+UPDATED = "updated " + datetime.now(SYD).strftime("%-d %B %Y")
 ARTIFACT_TEXT = (
     "\\section*{Artifact}\n{\\sloppy\nThe code, result logs and the generator of every table and figure "
     "are available from the author on request.\\par}\n\n"
@@ -139,7 +142,7 @@ def cmd_select():
     latest_id, pub, pub_commit = published_version()
     forced = os.environ.get("FORCE_VERSION", "").strip().lstrip("v")
     event = os.environ.get("GITHUB_EVENT_NAME", "")
-    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    today = datetime.now(SYD).strftime("%Y-%m-%d")
     changed = not (pub_commit and head.startswith(pub_commit))
 
     if forced:
@@ -303,7 +306,7 @@ def cmd_publish(pdf):
         md["license"] = md["license"].get("id")
     md["version"] = st.get("label", f"v{st['version']}")
     md["notes"] = f"Built from commit {st['commit']} of the author's paper repository."
-    md["publication_date"] = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    md["publication_date"] = datetime.now(SYD).strftime("%Y-%m-%d")
     if title:
         md["title"] = title
     if abstract:
