@@ -717,9 +717,9 @@ saturates) join a corpus that 70\% of later programs mutate by generator blocks.
 never earlier, later in \CovRocketLater{} runs, and costs
 \CovRocketSlowdown$\times$ per program.
 
-\paragraph*{Minimisation} Rocket detections shrink as PicoRV32's (blocks, then lines; the replay rule as the test): all \MinRocketCases{} recoverable detections of \MinRocketBugs{} bugs go from a median of \MinRocketOrigMedian{} body lines to
-\MinRocketMinMedian{} (at most \MinRocketMinMax), all 1-minimal, in a median of \MinRocketTestsMedian{} tests; for three bugs the
-prologue and register dump alone suffice.
+\paragraph*{Minimisation} Rocket and BOOM detections shrink as PicoRV32's: all \MinRocketCases{} and \MinBoomCases{} recoverable detections (\MinRocketBugs{} and \MinBoomBugs{} bugs) go from a median of \MinRocketOrigMedian{} and \MinBoomOrigMedian{} body lines to
+\MinRocketMinMedian{} (at most \MinBoomMinMax), all 1-minimal, in a median of \MinRocketTestsMedian{} tests; for \MinRocketEmptyBugs{} and \MinBoomEmptyBugs{} bugs the
+prologue and register dump alone can suffice.
 
 \paragraph*{Speed and checkpoints} Simulators at -O1 (Cascade uses -O0) give identical campaigns, \SpeedRocketFactor$\times$ (Rocket)
 and \SpeedBoomFactor$\times$ (BOOM) faster; stopping Spike at the end of the program instead of its next poll brings Rocket to
@@ -771,6 +771,7 @@ generators detects (on all five seeds, as a hang of the buggy core). The archite
 free-tier requests, and its benefit grows with the model. Naming the modules where training mutants survive does not help
 (Rocket/BOOM bugs \TplRocketTgt/\TplBoomTgt{} vs \TplRocketCtl/\TplBoomCtl{} for an equal-budget control; \TplDevTgt{} vs
 \TplDevCtl{} held-out mutants killed there): the templates reach those modules but never set up debug triggers or ROB timing.
+Activation monitors locate the gap: \ActCondNeverPct\% of unkilled conditionals are never activated, \ActMixStuckPct\% of mix-ups are, then masked.
 
 \begin{table*}[t]
 \centering\scriptsize
@@ -790,8 +791,8 @@ after a few dozen candidates: \code{std::vector::erase(end())}, undefined behavi
 \emph{Labels.} Every mutant is simulated against 360 gated programs per core (120 each from the random, extended and LLM-template
 generators; Spike and the bug-free core agree and stop), so a program cannot ``kill'' by hanging or by an implementation-defined
 difference: 183 and 112 Rocket and 210 and 62 BOOM mutants (mix-up, conditional) are killed; the rest are unkilled, never training targets.
-A module-level Yosys proof (\code{equiv\_induct}, every \code{\$pmux} read first-match as simulated; the SAT reading ``proved'' two published bugs)
-shows \EqProven{} of the \EqUnkilled{} unkilled equivalent, among them \EqDevRocket{} and \EqDevBoom{} development mutants, and none of the \EqPublished{} published bugs. \emph{Model.} Program bodies are tokenised by ISA field (mnemonic, register, CSR, rounding
+A module-level Yosys proof (each \code{\$pmux} read first-match, as simulated) shows \EqProven{} of the \EqUnkilled{} unkilled
+equivalent (\EqDevRocket{} and \EqDevBoom{} development mutants), none of the \EqPublished{} published bugs. \emph{Model.} Program bodies are tokenised by ISA field (mnemonic, register, CSR, rounding
 mode, label, immediates as sign and hex digits; 607 tokens, lossless) and placed in the same harness as every generator. A decoder
 with 11M or 85M parameters is pretrained on 400k generator bodies (127M tokens), fine-tuned on pool programs weighted by the training
 mutants they kill, then preference-optimised (DPO) on killer/non-killer pairs. Pretraining reaches the generators' entropy floor:
@@ -971,7 +972,7 @@ deviation. The Rocket and BOOM comparison (Sec.~\ref{sec:sota}) uses an end-stat
 24\,h runs, a hand-designed extension written after the Rocket misses were analysed, and, on Rocket and in most BOOM
 tables, filters for core deviations that also hide bugs needing those instructions (gate mode removes
 the filter at the cost of skipped programs); ChipFuzzer's counts are aggregate and unverifiable per bug.
-\emph{Learned generator.} Unkilled mutants not proven equivalent may still be (the proof is one-sided; Encarsia proves observability with a commercial tool);
+\emph{Learned generator.} Unkilled mutants not proven equivalent may still be (the proof is one-sided);
 the development split chooses nothing yet, so it is effectively a second test set; fine-tuning runs before the harness fixes of
 Sec.~\ref{sec:learned} trained on partly truncated bodies (about 20\% of pool programs lost their first lines), which may have
 weakened them; the one published-bug difference rests on two samples; the location result covers one way of conditioning
@@ -997,8 +998,7 @@ derived only from measured ISA gaps nearly match a hand-designed extension and f
 requests. ChipFuzzer still reports more bugs per core, and our loop is far slower than FPGA fuzzers. Two first steps beyond
 this are measured: a dual-hart PicoRV32 whose replayable arbiter log lets delta debugging shrink timing-sensitive failures where
 free-running minimisation stalls, and a small generator trained on mutant kills that matches, but does not beat, the generators it
-learned from. The next steps are passive per-instruction checking, faster reference simulation, a training signal that rewards
-activating a bug, and the FPGA stages (Sec.~\ref{sec:fpga}).
+learned from. The next steps are passive per-instruction checking, faster reference simulation, generation that rewards propagation, and the FPGA stages (Sec.~\ref{sec:fpga}).
 
 \section*{Artifact}
 {\sloppy
