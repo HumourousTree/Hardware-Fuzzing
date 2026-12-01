@@ -1,4 +1,5 @@
-# Publishes the public preprint on Zenodo whenever the "Draft vX.Y" number in main.tex goes up.
+# Publishes the public preprint on Zenodo: straight away when the "Draft vX.Y" number in main.tex
+# goes up, and once a day (03:17 Sydney) when the paper changed since the last published version.
 # Needs one repository secret: ZENODO_TOKEN (Zenodo > Applications > Personal access tokens,
 # scopes deposit:write and deposit:actions). Without it the workflow only builds and checks the PDF.
 name: Public preprint (Zenodo)
@@ -7,10 +8,12 @@ on:
   push:
     branches: [main]
     paths: ["**/main.tex"]
+  schedule:
+    - cron: "17 16 * * *"   # daily 03:17 Sydney (AEDT): publish if the paper changed since the last version
   workflow_dispatch:
     inputs:
       version:
-        description: "Republish this version (e.g. v0.5). Leave empty for the normal rule."
+        description: "Republish this draft version (e.g. v0.5). Leave empty to publish the latest paper if it changed."
         required: false
         default: ""
       dry_run:
