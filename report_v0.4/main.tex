@@ -994,11 +994,10 @@ certification separates them; measured that way, a free-tier LLM repairs more bu
 Third, on the 60 Rocket and BOOM bugs of Encarsia, the instruction classes a generator emits matter more than its feedback: a random
 generator with a calibrated, replayed oracle matches DifuzzRTL and ProcessorFuzz on Rocket and exceeds all three published fuzzers on
 BOOM, and LLM-written templates
-derived only from measured ISA gaps nearly match a hand-designed extension and find bugs none of them reports, with a few free-tier
-requests. ChipFuzzer still reports more bugs per core, and our loop is far slower than FPGA fuzzers. Two first steps beyond
-this are measured: a dual-hart PicoRV32 whose replayable arbiter log lets delta debugging shrink timing-sensitive failures where
+derived only from measured ISA gaps nearly match a hand-designed extension and find bugs none of them reports. ChipFuzzer still reports more bugs per core, and our loop is far slower than FPGA fuzzers. We also measured
+a dual-hart PicoRV32 whose replayable arbiter log lets delta debugging shrink timing-sensitive failures where
 free-running minimisation stalls, and a small generator trained on mutant kills that matches, but does not beat, the generators it
-learned from. The next steps are passive per-instruction checking, faster reference simulation, generation that rewards propagation, and the FPGA stages (Sec.~\ref{sec:fpga}).
+learned from. The next steps are passive per-instruction checking, faster reference simulation, generation that sets up the state unkilled mutants need (rewarding activation delayed \ActGuidedLater/\ActGuidedPairs{} detections), and the FPGA stages (Sec.~\ref{sec:fpga}).
 
 \section*{Artifact}
 {\sloppy
