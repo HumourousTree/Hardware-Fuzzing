@@ -622,13 +622,13 @@ both reach a few lines (free-running is shorter for two of them, since forcing a
 %% =====================================================================
 \section{Comparison with the State of the Art}\label{sec:sota}
 %% =====================================================================
-Fuzzer papers rarely share a design, a metric and a budget, so most published numbers cannot be placed next to each other. The one
+\looseness=-1 Fuzzer papers rarely share a design, a metric and a budget, so most published numbers cannot be placed next to each other. The one
 setting where they can is Encarsia~\cite{encarsia}: the same 30 injected bugs per core (15 signal mix-ups, 15 broken conditionals),
 with per-bug results for DifuzzRTL~\cite{difuzzrtl}, ProcessorFuzz~\cite{processorfuzz} and Cascade~\cite{cascade} after 24\,h per bug,
 and aggregate counts on the same corpus reported by ChipFuzzer~\cite{chipfuzzer} for itself, TheHuzz~\cite{thehuzz} and
 BMCFuzz~\cite{bmcfuzz} (its Cascade counts equal Encarsia's per-bug results, so the corpora agree). We therefore ran BenchFuzz on
 Encarsia's Rocket and BOOM bugs and compare there; everything else in this section is either capability or explicitly marked as not
-comparable.
+comparable. Caveat: a SAT check of each mutated module from a free state shows that \BmcPubImp{} of the 30 broken conditionals (\BmcPubImpRocket/\BmcPubImpBoom{} on Rocket/BOOM) can never be activated in simulation, as an earlier table entry shadows the injected one under Verilator's first-match reading; no fuzzer detects them.
 
 \subsection{At a glance: the same 60 bugs}\label{sec:glance}
 \begin{figure*}[t]
@@ -771,7 +771,7 @@ generators detects (on all five seeds, as a hang of the buggy core). The archite
 free-tier requests, and its benefit grows with the model. Naming the modules where training mutants survive does not help
 (Rocket/BOOM bugs \TplRocketTgt/\TplBoomTgt{} vs \TplRocketCtl/\TplBoomCtl{} for an equal-budget control; \TplDevTgt{} vs
 \TplDevCtl{} held-out mutants killed there): the templates reach those modules but never set up debug triggers or ROB timing.
-Activation monitors locate the gap: \ActCondNeverPct\% of unkilled conditionals are never activated, \ActMixStuckPct\% of mix-ups are, then masked.
+Activation monitors locate the gap: \ActCondNeverPct\% of unkilled conditionals are never activated (\BmcNeverImp/\BmcNever{} never can be), \ActMixStuckPct\% of mix-ups are, then masked.
 
 \begin{table*}[t]
 \centering\scriptsize
@@ -960,7 +960,7 @@ is claimed until measured.
 %% =====================================================================
 \section{Threats to Validity}\label{sec:threats}
 %% =====================================================================
-\emph{Internal.} The generators are our re-implementations of published strategies; tuning them differently could change the ranking.
+\looseness=-1 \emph{Internal.} The generators are our re-implementations of published strategies; tuning them differently could change the ranking.
 Budgets are counted in programs; seconds were measured with seven processes sharing eight cores. The template-repair baseline uses
 generic operators, but they were chosen knowing the bug classes of the suite. The held-out set detects overfitting only as far as random
 programs exercise the patched logic.
@@ -972,9 +972,9 @@ deviation. The Rocket and BOOM comparison (Sec.~\ref{sec:sota}) uses an end-stat
 24\,h runs, a hand-designed extension written after the Rocket misses were analysed, and, on Rocket and in most BOOM
 tables, filters for core deviations that also hide bugs needing those instructions (gate mode removes
 the filter at the cost of skipped programs); ChipFuzzer's counts are aggregate and unverifiable per bug.
-\emph{Learned generator.} Unkilled mutants not proven equivalent may still be (the proof is one-sided);
+\emph{Learned generator.} Unkilled mutants not proven equivalent may still be;
 the development split chooses nothing yet, so it is effectively a second test set; fine-tuning runs before the harness fixes of
-Sec.~\ref{sec:learned} trained on partly truncated bodies (about 20\% of pool programs lost their first lines), which may have
+Sec.~\ref{sec:learned} trained on partly truncated bodies, which may have
 weakened them; the one published-bug difference rests on two samples; the location result covers one way of conditioning
 and one 11M model.
 \emph{Dual hart.} One small in-order core pair, one atomic, sequential consistency by construction, and ten injected bugs of our own.
@@ -986,7 +986,7 @@ needs the failure, not how much it relies on memorisation. The archived Run~C nu
 %% =====================================================================
 \section{Conclusion}
 %% =====================================================================
-Three results stand out. First, soundness has to be measured, not assumed: on PicoRV32 a carefully specified lockstep oracle
+\looseness=-1 Three results stand out. First, soundness has to be measured, not assumed: on PicoRV32 a carefully specified lockstep oracle
 raises no false alarm on upstream RTL, and on Rocket and BOOM calibration and replay exposed five core behaviours that differ from
 Spike and would otherwise have been reported as bugs. Second, detection is not the end of verification: delta debugging shrinks
 failures to a few instructions, a template search finds gate-passing patches for most bugs but two of them are wrong, and only formal
@@ -997,7 +997,7 @@ BOOM, and LLM-written templates
 derived only from measured ISA gaps nearly match a hand-designed extension and find bugs none of them reports. ChipFuzzer still reports more bugs per core, and our loop is far slower than FPGA fuzzers. We also measured
 a dual-hart PicoRV32 whose replayable arbiter log lets delta debugging shrink timing-sensitive failures where
 free-running minimisation stalls, and a small generator trained on mutant kills that matches, but does not beat, the generators it
-learned from. The next steps are passive per-instruction checking, faster reference simulation, generation that sets up the state unkilled mutants need (rewarding activation delayed \ActGuidedLater/\ActGuidedPairs{} detections), and the FPGA stages (Sec.~\ref{sec:fpga}).
+learned from. The next steps are passive per-instruction checking, faster reference simulation, generation that sets up the state unkilled mutants need (rewarding activation did not help), and the FPGA stages (Sec.~\ref{sec:fpga}).
 
 \section*{Artifact}
 {\sloppy
