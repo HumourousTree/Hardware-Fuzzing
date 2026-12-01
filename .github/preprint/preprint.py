@@ -34,6 +34,7 @@ STATE = BUILD / "state.json"
 PDF_NAME = "Dalvi_BenchFuzz_preprint_{ver}.pdf"
 
 AFFILIATION = "Independent researcher, Sydney, Australia"
+UPDATED = "updated " + datetime.now(timezone.utc).strftime("%-d %B %Y")
 ARTIFACT_TEXT = (
     "\\section*{Artifact}\n{\\sloppy\nThe code, result logs and the generator of every table and figure "
     "are available from the author on request.\\par}\n\n"
@@ -97,20 +98,19 @@ def version_at(commit, tex):
 
 
 def published_version():
-    """(record id, version) of the newest public version, from the public records search."""
+    """(record id, version, commit it was built from) of the newest public version."""
     if os.environ.get("ZENODO_PUBLISHED_OVERRIDE"):  # local testing only, e.g. "24692221:0.4"
         rid, v = os.environ["ZENODO_PUBLISHED_OVERRIDE"].split(":")
-        return rid, v
-    res = api("GET", f"/api/records?q=conceptrecid:{CONCEPT_ID}&all_versions=true&size=100")
+        return rid, v, ""
+    res = api("GET", f"/api/records?q=conceptrecid:{CONCEPT_ID}&all_versions=true&size=100&sort=mostrecent")
     hits = (res.get("hits") or {}).get("hits") or []
-    best = (None, "0")
-    for h in hits:
-        m = re.search(r"(\d+(?:\.\d+)*)", (h.get("metadata") or {}).get("version", "") or "")
-        if m and vtuple(m.group(1)) >= vtuple(best[1]):
-            best = (h["id"], m.group(1))
-    if best[0] is None:
+    if not hits:
         sys.exit(f"No published record found for concept {CONCEPT_ID}")
-    return best
+    h = max(hits, key=lambda h: h.get("created", ""))
+    md = h.get("metadata") or {}
+    m = re.search(r"(\d+(?:\.\d+)*)", md.get("version", "") or "")
+    c = re.search(r"commit ([0-9a-f]{7,40})", md.get("notes", "") or "")
+    return h["id"], (m.group(1) if m else "0"), (c.group(1) if c else "")
 
 
 def save_state(**kv):
@@ -133,30 +133,39 @@ def cmd_select():
     else:
         print("No ZENODO_TOKEN secret: build and check only")
     tex = find_tex()
+    paper_dir = str(Path(tex).parent)
     current = version_at("HEAD", tex)
-    latest_id, pub = published_version()
+    head = sh("git", "log", "-1", "--format=%H", "--", paper_dir).strip()
+    latest_id, pub, pub_commit = published_version()
     forced = os.environ.get("FORCE_VERSION", "").strip().lstrip("v")
+    event = os.environ.get("GITHUB_EVENT_NAME", "")
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    changed = not (pub_commit and head.startswith(pub_commit))
 
     if forced:
-        # republish a chosen version (its newest commit), even if Zenodo already has that number
-        commit = None
-        for c in sh("git", "log", "--format=%H", "--", tex).split():
-            if version_at(c, tex) == forced:
-                commit = c
-                break
+        commit = next((c for c in sh("git", "log", "--format=%H", "--", tex).split()
+                       if version_at(c, tex) == forced), None)
         if not commit:
             sys.exit(f"Version v{forced} never appears in {tex}")
         target = forced
+    elif vtuple(current) > vtuple(pub):
+        target, commit = current, head          # new draft number: publish straight away
+    elif event == "push":
+        output(publish="false")
+        print(f"Same draft number (v{current}); content updates are published by the daily run")
+        return
+    elif changed:
+        target, commit = current, head          # daily / manual run: paper changed since last publish
     else:
-        if vtuple(current) <= vtuple(pub):
-            output(publish="false")
-            print(f"Zenodo already has v{pub} and the paper is at v{current}. Nothing to do.")
-            return
-        target, commit = current, sh("git", "rev-parse", "HEAD").strip()
+        output(publish="false")
+        print(f"Zenodo already has v{pub} built from {pub_commit[:10]}. Nothing to do.")
+        return
 
-    print(f"Paper at v{current}; Zenodo has v{pub}; publishing v{target} from {commit[:10]}")
-    save_state(tex=tex, version=target, commit=commit, latest_id=latest_id)
-    output(publish="true", version=f"v{target}", commit=commit,
+    label = f"v{target}" if vtuple(target) > vtuple(pub) else f"v{target} ({today})"
+    print(f"Paper at v{current} ({head[:10]}); Zenodo has v{pub} ({pub_commit[:10] or 'unknown commit'}); "
+          f"publishing {label} from {commit[:10]}")
+    save_state(tex=tex, version=target, label=label, commit=commit, latest_id=latest_id)
+    output(publish="true", version=label.replace(" ", "_").replace("(", "").replace(")", ""), commit=commit,
            texdir=str(BUILD / "src" / Path(tex).parent), pdf=PDF_NAME.format(ver=f"v{target}"))
 
 
@@ -175,7 +184,7 @@ def make_public(src, doi):
     s = src
     s, n1 = re.subn(r"(\\IEEEauthorblockA\{)[^\n]*?\\\\", lambda m: m.group(1) + AFFILIATION + "\\\\", s, count=1)
     s, n2 = re.subn(r"Draft\s+(v[\d.]+)\s*---\s*([^}\n]*?)\s*\}\}",
-                    lambda m: f"Preprint, draft {m.group(1)} --- {m.group(2)} --- doi:{doi}}}}}", s, count=1)
+                    lambda m: f"Preprint, draft {m.group(1)} --- {UPDATED or m.group(2)} --- doi:{doi}}}}}", s, count=1)
     private = [u for u in set(re.findall(r"github\.com/HumourousTree/[A-Za-z0-9_.-]+", s)) if not repo_is_public(u)]
     a = s.find("\\section*{Artifact}") if private else -1
     b = s.find("\\begin{thebibliography}")
@@ -292,7 +301,8 @@ def cmd_publish(pdf):
     md = {k: v for k, v in draft["metadata"].items() if k not in ("doi", "relations", "prereserve_doi")}
     if isinstance(md.get("license"), dict):
         md["license"] = md["license"].get("id")
-    md["version"] = f"v{st['version']}"
+    md["version"] = st.get("label", f"v{st['version']}")
+    md["notes"] = f"Built from commit {st['commit']} of the author's paper repository."
     md["publication_date"] = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     if title:
         md["title"] = title
