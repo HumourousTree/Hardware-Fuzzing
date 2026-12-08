@@ -22,6 +22,8 @@
 \newcommand{\BmcNeverImp}{206}
 \newcommand{\BmcNeverImpBoom}{80}
 \newcommand{\BmcNeverImpRocket}{126}
+\newcommand{\BmcNeverPossBoom}{112}
+\newcommand{\BmcNeverPossRocket}{90}
 \newcommand{\BmcNeverRocket}{216}
 \newcommand{\BmcPubImp}{13}
 \newcommand{\BmcPubImpBoom}{6}
@@ -30,19 +32,19 @@
 \newcommand{\BmcPubPossDetBoom}{6}
 \newcommand{\BmcPubPossDetRocket}{6}
 \newcommand{\BmcPubPossRocket}{8}
-\newcommand{\BoomAllCond}{6}
+\newcommand{\BoomAllCond}{7}
 \newcommand{\BoomAllMix}{13}
 \newcommand{\BoomAnyCondMissedList}{none}
-\newcommand{\BoomAnyCondOnlyOurs}{0}
-\newcommand{\BoomAnyCondOnlyOursList}{none}
-\newcommand{\BoomAnyCondOurs}{6}
-\newcommand{\BoomAnyCondOursList}{1, 2, 7, 11, 12, 15}
+\newcommand{\BoomAnyCondOnlyOurs}{1}
+\newcommand{\BoomAnyCondOnlyOursList}{4}
+\newcommand{\BoomAnyCondOurs}{7}
+\newcommand{\BoomAnyCondOursList}{1, 2, 4, 7, 11, 12, 15}
 \newcommand{\BoomAnyMixMissedList}{12}
 \newcommand{\BoomAnyMixOnlyOurs}{0}
 \newcommand{\BoomAnyMixOnlyOursList}{none}
 \newcommand{\BoomAnyMixOurs}{12}
 \newcommand{\BoomAnyMixOursList}{1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 14, 15}
-\newcommand{\BoomAnyOurs}{18}
+\newcommand{\BoomAnyOurs}{19}
 \newcommand{\BoomBudget}{2,000}
 \newcommand{\BoomCondCascade}{5}
 \newcommand{\BoomCondCsrFile}{2}
@@ -60,12 +62,12 @@
 \newcommand{\BoomCondProcessorFuzz}{6}
 \newcommand{\BoomCondRuns}{75}
 \newcommand{\BoomCondUnion}{6}
-\newcommand{\BoomDetConfirmed}{275}
+\newcommand{\BoomDetConfirmed}{369}
 \newcommand{\BoomDetGoldenDiffers}{1}
 \newcommand{\BoomDetNotReplayed}{0}
 \newcommand{\BoomDetNotReproduced}{0}
 \newcommand{\BoomDetUnconfirmed}{1}
-\newcommand{\BoomDetections}{276}
+\newcommand{\BoomDetections}{370}
 \newcommand{\BoomExtBudget}{400}
 \newcommand{\BoomExtCondGoldenMis}{0}
 \newcommand{\BoomExtCondGoldenProgs}{1000}
@@ -142,6 +144,36 @@
 \newcommand{\BoomOurs}{18}
 \newcommand{\BoomPartialBugs}{0}
 \newcommand{\BoomSeeds}{5}
+\newcommand{\BoomSetupBudget}{2,000}
+\newcommand{\BoomSetupCondGoldenMis}{0}
+\newcommand{\BoomSetupCondGoldenProgs}{500}
+\newcommand{\BoomSetupCondGoldenRefs}{1}
+\newcommand{\BoomSetupCondMissed}{0}
+\newcommand{\BoomSetupCondMissedList}{none}
+\newcommand{\BoomSetupCondNew}{1}
+\newcommand{\BoomSetupCondNewList}{4}
+\newcommand{\BoomSetupCondOnlyOurs}{1}
+\newcommand{\BoomSetupCondOnlyOursList}{4}
+\newcommand{\BoomSetupCondOurs}{7}
+\newcommand{\BoomSetupCondOursList}{1, 2, 4, 7, 11, 12, 15}
+\newcommand{\BoomSetupCondRuns}{75}
+\newcommand{\BoomSetupHours}{4.8}
+\newcommand{\BoomSetupMedianProgs}{1}
+\newcommand{\BoomSetupMixGoldenMis}{0}
+\newcommand{\BoomSetupMixGoldenProgs}{500}
+\newcommand{\BoomSetupMixGoldenRefs}{14}
+\newcommand{\BoomSetupMixMissed}{1}
+\newcommand{\BoomSetupMixMissedList}{12}
+\newcommand{\BoomSetupMixNew}{0}
+\newcommand{\BoomSetupMixNewList}{none}
+\newcommand{\BoomSetupMixOnlyOurs}{0}
+\newcommand{\BoomSetupMixOnlyOursList}{none}
+\newcommand{\BoomSetupMixOurs}{12}
+\newcommand{\BoomSetupMixOursList}{1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 14, 15}
+\newcommand{\BoomSetupMixRuns}{75}
+\newcommand{\BoomSetupOurs}{19}
+\newcommand{\BoomSetupPartialBugs}{1}
+\newcommand{\BoomSetupSeeds}{5}
 \newcommand{\BugBudget}{1,000}
 \newcommand{\BugCount}{15}
 \newcommand{\BugMutationAll}{13}
@@ -314,6 +346,12 @@
 \newcommand{\GenBoomLiteConfirmed}{90}
 \newcommand{\GenBoomLiteDetections}{106}
 \newcommand{\GenBoomLiteMix}{12}
+\newcommand{\GenBoomSetupBeyond}{1}
+\newcommand{\GenBoomSetupBeyondList}{C4}
+\newcommand{\GenBoomSetupCond}{7}
+\newcommand{\GenBoomSetupConfirmed}{94}
+\newcommand{\GenBoomSetupDetections}{94}
+\newcommand{\GenBoomSetupMix}{12}
 \newcommand{\GenFlashAccepted}{14}
 \newcommand{\GenFlashAnswered}{2}
 \newcommand{\GenFlashCensusA}{0/22}
@@ -352,6 +390,12 @@
 \newcommand{\GenRocketLiteConfirmed}{60}
 \newcommand{\GenRocketLiteDetections}{60}
 \newcommand{\GenRocketLiteMix}{8}
+\newcommand{\GenRocketSetupBeyond}{7}
+\newcommand{\GenRocketSetupBeyondList}{M5, M7, M8, M9, M10, M12, C4}
+\newcommand{\GenRocketSetupCond}{6}
+\newcommand{\GenRocketSetupConfirmed}{95}
+\newcommand{\GenRocketSetupDetections}{95}
+\newcommand{\GenRocketSetupMix}{13}
 \newcommand{\HddBugs}{14}
 \newcommand{\HddCases}{80}
 \newcommand{\HddCycRedMedian}{86.2}
@@ -504,23 +548,23 @@
 \newcommand{\RepTplOverfit}{0}
 \newcommand{\RepTplTriedMedian}{15}
 \newcommand{\RepTplWitnessed}{1}
-\newcommand{\RocAllCond}{6}
+\newcommand{\RocAllCond}{7}
 \newcommand{\RocAllMix}{13}
-\newcommand{\RocAnyCondMissedList}{2, 10}
-\newcommand{\RocAnyCondOnlyOurs}{0}
-\newcommand{\RocAnyCondOnlyOursList}{none}
-\newcommand{\RocAnyCondOurs}{4}
-\newcommand{\RocAnyCondOursList}{6, 7, 12, 15}
+\newcommand{\RocAnyCondMissedList}{2}
+\newcommand{\RocAnyCondOnlyOurs}{1}
+\newcommand{\RocAnyCondOnlyOursList}{4}
+\newcommand{\RocAnyCondOurs}{6}
+\newcommand{\RocAnyCondOursList}{4, 6, 7, 10, 12, 15}
 \newcommand{\RocAnyMixMissedList}{none}
 \newcommand{\RocAnyMixOnlyOurs}{6}
 \newcommand{\RocAnyMixOnlyOursList}{5, 7, 8, 9, 10, 12}
 \newcommand{\RocAnyMixOurs}{13}
 \newcommand{\RocAnyMixOursList}{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 13, 15}
-\newcommand{\RocAnyOurs}{17}
+\newcommand{\RocAnyOurs}{19}
 \newcommand{\RocBudget}{2,000}
 \newcommand{\RocCondCascade}{4}
 \newcommand{\RocCondCsrFile}{11}
-\newcommand{\RocCondCsrNobody}{7}
+\newcommand{\RocCondCsrNobody}{6}
 \newcommand{\RocCondDifuzzRTL}{5}
 \newcommand{\RocCondGoldenMis}{0}
 \newcommand{\RocCondGoldenProgs}{500}
@@ -534,12 +578,12 @@
 \newcommand{\RocCondProcessorFuzz}{5}
 \newcommand{\RocCondRuns}{75}
 \newcommand{\RocCondUnion}{6}
-\newcommand{\RocDetConfirmed}{213}
+\newcommand{\RocDetConfirmed}{308}
 \newcommand{\RocDetGoldenDiffers}{0}
 \newcommand{\RocDetNotReplayed}{0}
 \newcommand{\RocDetNotReproduced}{0}
 \newcommand{\RocDetUnconfirmed}{0}
-\newcommand{\RocDetections}{213}
+\newcommand{\RocDetections}{308}
 \newcommand{\RocExtBudget}{400}
 \newcommand{\RocExtCondGoldenMis}{0}
 \newcommand{\RocExtCondGoldenProgs}{1000}
@@ -616,6 +660,36 @@
 \newcommand{\RocOurs}{10}
 \newcommand{\RocPartialBugs}{0}
 \newcommand{\RocSeeds}{5}
+\newcommand{\RocSetupBudget}{2,000}
+\newcommand{\RocSetupCondGoldenMis}{0}
+\newcommand{\RocSetupCondGoldenProgs}{500}
+\newcommand{\RocSetupCondGoldenRefs}{1}
+\newcommand{\RocSetupCondMissed}{1}
+\newcommand{\RocSetupCondMissedList}{2}
+\newcommand{\RocSetupCondNew}{2}
+\newcommand{\RocSetupCondNewList}{4, 10}
+\newcommand{\RocSetupCondOnlyOurs}{1}
+\newcommand{\RocSetupCondOnlyOursList}{4}
+\newcommand{\RocSetupCondOurs}{6}
+\newcommand{\RocSetupCondOursList}{4, 6, 7, 10, 12, 15}
+\newcommand{\RocSetupCondRuns}{75}
+\newcommand{\RocSetupHours}{2.1}
+\newcommand{\RocSetupMedianProgs}{1}
+\newcommand{\RocSetupMixGoldenMis}{0}
+\newcommand{\RocSetupMixGoldenProgs}{500}
+\newcommand{\RocSetupMixGoldenRefs}{5}
+\newcommand{\RocSetupMixMissed}{0}
+\newcommand{\RocSetupMixMissedList}{none}
+\newcommand{\RocSetupMixNew}{0}
+\newcommand{\RocSetupMixNewList}{none}
+\newcommand{\RocSetupMixOnlyOurs}{6}
+\newcommand{\RocSetupMixOnlyOursList}{5, 7, 8, 9, 10, 12}
+\newcommand{\RocSetupMixOurs}{13}
+\newcommand{\RocSetupMixOursList}{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 13, 15}
+\newcommand{\RocSetupMixRuns}{75}
+\newcommand{\RocSetupOurs}{19}
+\newcommand{\RocSetupPartialBugs}{0}
+\newcommand{\RocSetupSeeds}{5}
 \newcommand{\RunCGemAccepted}{5}
 \newcommand{\RunCGemAttempts}{133}
 \newcommand{\RunCGemRejected}{126}
@@ -626,6 +700,26 @@
 \newcommand{\RunCRepairs}{4}
 \newcommand{\RunCSeconds}{1,316}
 \newcommand{\RunCToggle}{61.87}
+\newcommand{\SetupBoomAct}{135}
+\newcommand{\SetupBoomActBase}{127}
+\newcommand{\SetupBoomActExt}{131}
+\newcommand{\SetupBoomCand}{51}
+\newcommand{\SetupBoomKills}{7}
+\newcommand{\SetupBoomKillsNever}{4}
+\newcommand{\SetupBoomMonitors}{385}
+\newcommand{\SetupBoomNeverPoss}{8}
+\newcommand{\SetupBoomNeverPossExt}{5}
+\newcommand{\SetupBoomPrograms}{1200}
+\newcommand{\SetupRocketAct}{155}
+\newcommand{\SetupRocketActBase}{114}
+\newcommand{\SetupRocketActExt}{139}
+\newcommand{\SetupRocketCand}{43}
+\newcommand{\SetupRocketKills}{13}
+\newcommand{\SetupRocketKillsNever}{9}
+\newcommand{\SetupRocketMonitors}{392}
+\newcommand{\SetupRocketNeverPoss}{13}
+\newcommand{\SetupRocketNeverPossExt}{1}
+\newcommand{\SetupRocketPrograms}{1200}
 \newcommand{\SpeedBoomFactor}{3.2}
 \newcommand{\SpeedBoomOone}{0.24}
 \newcommand{\SpeedBoomOzero}{0.78}
