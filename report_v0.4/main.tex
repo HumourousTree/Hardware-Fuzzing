@@ -471,20 +471,13 @@ all 400 held-out runs, because random programs almost never multiply by an opera
 inductive equivalence of the whole core against the golden RTL in the harness configuration (proves golden against itself in about
 2\,min; 300\,s budget). \RepTplCertified{} accepted template patches are certified (identical or proven equivalent) and
 \RepTplNotProven{} are not proven; \RepTplWitnessed{} of the latter is refuted by a directed witness although it passed the held-out set.
-The other, for \code{mem_handshake_drop}, is a subtler case: \RepInterfaceProven{} of the core's equivalence points are proven equal and
-the single unproven one is the top-level output \code{mem_la_write}. The patch turned an \code{&&} into \code{||} at a precedence
-boundary, so the look-ahead write strobe is asserted whenever the bus is idle; the native bus is unaffected because the state machine
-clears \code{mem_wstrb} on the same edge, so no retirement record can show the difference (fuzzing the patched core for
-\RepHuntPrograms{} further programs raised \RepHuntMismatches{} mismatches). A system that uses PicoRV32's look-ahead interface would
-see spurious write requests. Repair results that rely on test suites, or on an oracle that observes only architectural state, should be
-read with both cases in mind.
-
-Of the five bugs the template search did not repair, \code{stale_latched_branch} needs a deleted statement re-inserted, which no
-single-line operator can do. For the other four (\code{branch_inversion_blt}, \code{writeback_forwarding_drop}, \code{lui_auipc_rd_x0}:
-a ternary collapse; \code{slt_signed_as_unsigned}: a \texttt{\$signed} wrap) the correct template exists, but the edit ranked beyond the
-30-candidate budget, because Ochiai ranks lines, not edits. Verilator
-records no line coverage for continuous assignments, so those lines cannot be ranked by evidence at all (we let them inherit their
-block's highest score). Choosing the edit, not only the line, is where an LLM is expected to add value.
+The other, for \code{mem_handshake_drop}, differs only at the top-level output \code{mem_la_write} (\RepInterfaceProven{} of the
+equivalence points proven): an \code{&&} turned into \code{||} asserts the look-ahead write strobe whenever the bus is idle, which no
+retirement record can show (\RepHuntMismatches{} mismatches in \RepHuntPrograms{} further programs). Repair results that rely on
+test suites, or on an oracle that observes only architectural state, should be read with both cases in mind.
+Of the five bugs the template search did not repair, one needs a deleted statement re-inserted; for the other four the correct
+template exists but ranked beyond the 30-candidate budget, because Ochiai ranks lines, not edits, and Verilator records no line
+coverage for continuous assignments. Choosing the edit is where an LLM is expected to add value.
 
 \paragraph*{LLM repair under certification}
 \begin{table*}[t]
@@ -519,15 +512,9 @@ control keeps the same candidate blocks, gates and certification but removes the
 and block diagnoses from the prompt. Certified pass@1 drops from \LlmInfPassOneCert{} to \LlmBlindPassOneCert{} overall, but the drop is
 concentrated on the plain mutations: on the \LlmLegacyBugs{} legacy bugs, whose conspicuous constants betray them, it is
 \LlmInfLegacyPassOneCert{} with and \LlmBlindLegacyPassOneCert{} without failure information, whereas on the \LlmPlainBugs{} plain
-mutations it falls from \LlmInfPlainPassOneCert{} to \LlmBlindPlainPassOneCert. This confirms that the earlier Run~C repairs of the legacy
-bugs owe much to code reading, and shows that on unremarkable operator faults the model does use the observed behaviour. Faults that
-are visible in the text (an inverted comparison, a missing \texttt{\$signed}) are repaired blind as well; faults whose wrong line looks
-plausible (a widened signedness mask, a stuck address bit, a dropped write strobe, a re-routed write-back) are repaired only with the
-failure. On \code{beq_inverted} the blind prompt even does better, which suggests the failure context can also mislead.
-
-The archived Gemini campaign (Run~C: \RunCIters{} iterations, five legacy bugs) accepted \RunCRepairs{} patches that together removed all
-five bugs, after ten rolled-back candidates; one accepted patch also removed a bug that the failing signature did not implicate, which
-we attribute to code reading of the conspicuous legacy constants; the blind control above supports that explanation.
+mutations it falls from \LlmInfPlainPassOneCert{} to \LlmBlindPlainPassOneCert: legacy repairs owe much to code reading (as did
+one patch of the archived Run~C campaign that removed a bug its failure did not implicate), while on unremarkable operator faults
+whose wrong line looks plausible the model does use the observed behaviour.
 
 \begin{figure}[t]
 \centering\figpdf{figures/fig_llm_campaign.pdf}{\columnwidth}
@@ -540,9 +527,7 @@ LLM stimulus expansion every eighth iteration. All five bugs were removed by ite
 patches, \CampRolledBack{} rolled-back candidate and \CampExhausted{} iterations in which every attempt was rejected by the gates, using
 \CampRepairRequests{} repair requests; the remaining iterations matched lockstep throughout (\CampMatch\% of all retirements). Yosys
 proves the final RTL equivalent to the golden core (\CampFinalVerdict), although it is not textually identical, so the loop's own gates
-were sufficient here without the external certification step. Stimulus expansion was less useful: only \CampGemAccepted{} of
-\CampGemAttempts{} LLM-written programs (\CampGemValidPct\%) passed the validator, the rest accessing memory outside the 64~KiB window or
-overlapping the program image, or using unsupported encodings.
+were sufficient here. Only \CampGemAccepted{} of \CampGemAttempts{} LLM-written stimulus programs (\CampGemValidPct\%) passed the validator.
 
 \subsection{RQ6: Unified coverage and instruction skew}\label{sec:rq6}
 \begin{table}[t]
@@ -824,6 +809,7 @@ Generators & & 44 & & 16\\
     & fine-tuned (DPO) & 45 & $+1.0\,[-1,+3]$ & 16\\
 11M & on-policy round & 45 & $+1.5\,[-1,+4]$ & 17\\
     & round 3 & 46 & $+2.1\,[0,+4]$ & 16\\
+\multicolumn{2}{@{}l}{setup profile (hand-built)} & \SetupDevRocketSetup & $\SetupDevRocketDelta\,[\SetupDevRocketLo,\SetupDevRocketHi]$ & \SetupPoolRocketPublished\\
 \midrule
 \multicolumn{5}{@{}l}{\emph{BOOM}}\\
 Generators & & 46 & & 18\\
@@ -848,6 +834,11 @@ bodies. The filter is now enforced (4 BOOM kills remain); BOOM's divide and squa
 generator here and by Cascade, unless the gate mode of Sec.~\ref{sec:soundness} is used. Retrained on these labels
 and its own kills (Table~\ref{tab:learned}), the 11M model gains $+1.5$ mutants; retrained after both fixes on the pool's kills
 alone (round~3), $+2.1$ and $+2.0$, the best so far but not significant (no gain in 9\% and 17\% of subsampled pairs); its own kills make it worse ($+1.4$, $+0.6$).
+The hardware-grounded alternative does what training did not: 360 programs of the setup profile (Sec.~\ref{sec:llmgen})
+kill \SetupDevRocketSetup{} of the \SetupDevRocketMutants{} Rocket development mutants, \SetupDevRocketDelta{}
+$[\SetupDevRocketLo,\SetupDevRocketHi]$ in the same subsampling, most of the gain on mix-ups
+(\SetupDevRocketMixSetup{} vs \SetupDevRocketMixGen), a class whose traces did not inform its design (those of
+conditionals did, development ones included).
 
 We also tried telling the model where the bug is. Diffing every mutant against its bug-free netlist locates it to a module
 (all 60 published bugs, 1,577 of 1,595 training and development mutants), and a control token per module class conditions training
