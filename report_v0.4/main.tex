@@ -816,6 +816,7 @@ Generators & & 46 & & 18\\
 11M & fine-tuned (DPO) & 47 & $+0.9\,[-2,+4]$ & 18\\
 85M & fine-tuned (DPO) & 46 & $-0.1\,[-3,+3]$ & 19\\
 11M & round 3 & 48 & $+2.0\,[-1,+5]$ & 18\\
+\multicolumn{2}{@{}l}{setup profile (hand-built)} & \SetupDevBoomSetup & $\SetupDevBoomDelta\,[\SetupDevBoomLo,\SetupDevBoomHi]$ & \SetupPoolBoomPublished\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -834,11 +835,13 @@ bodies. The filter is now enforced (4 BOOM kills remain); BOOM's divide and squa
 generator here and by Cascade, unless the gate mode of Sec.~\ref{sec:soundness} is used. Retrained on these labels
 and its own kills (Table~\ref{tab:learned}), the 11M model gains $+1.5$ mutants; retrained after both fixes on the pool's kills
 alone (round~3), $+2.1$ and $+2.0$, the best so far but not significant (no gain in 9\% and 17\% of subsampled pairs); its own kills make it worse ($+1.4$, $+0.6$).
-The hardware-grounded alternative does what training did not: 360 programs of the setup profile (Sec.~\ref{sec:llmgen})
+On Rocket the hardware-grounded alternative does what training did not: 360 programs of the setup profile (Sec.~\ref{sec:llmgen})
 kill \SetupDevRocketSetup{} of the \SetupDevRocketMutants{} Rocket development mutants, \SetupDevRocketDelta{}
 $[\SetupDevRocketLo,\SetupDevRocketHi]$ in the same subsampling, most of the gain on mix-ups
 (\SetupDevRocketMixSetup{} vs \SetupDevRocketMixGen), a class whose traces did not inform its design (those of
-conditionals did, development ones included).
+conditionals did, development ones included). On BOOM it kills fewer (\SetupDevBoomSetup{} vs \SetupDevBoomGen,
+$\SetupDevBoomDelta\,[\SetupDevBoomLo,\SetupDevBoomHi]$): five of the six mutants it misses are killed only by LLM-template
+programs, which the generator pool contains and the setup pool does not.
 
 We also tried telling the model where the bug is. Diffing every mutant against its bug-free netlist locates it to a module
 (all 60 published bugs, 1,577 of 1,595 training and development mutants), and a control token per module class conditions training
