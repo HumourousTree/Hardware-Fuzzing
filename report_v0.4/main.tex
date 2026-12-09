@@ -525,7 +525,7 @@ the outcome of the attempt. A fixed bug can unmask another (iterations 5 and 8).
 golden recovery): the five legacy bugs injected at once, \CampIters{} iterations, a repair attempt whenever a comparison fails and
 LLM stimulus expansion every eighth iteration. All five bugs were removed by iteration \CampLastRepairIter{} (Fig.~\ref{fig:llmcampaign}) with \CampRepairs{} accepted
 patches, \CampRolledBack{} rolled-back candidate and \CampExhausted{} iterations in which every attempt was rejected by the gates, using
-\CampRepairRequests{} repair requests; the remaining iterations matched lockstep throughout (\CampMatch\% of all retirements). Yosys
+\CampRepairRequests{} repair requests. Yosys
 proves the final RTL equivalent to the golden core (\CampFinalVerdict), although it is not textually identical, so the loop's own gates
 were sufficient here. Only \CampGemAccepted{} of \CampGemAttempts{} LLM-written stimulus programs (\CampGemValidPct\%) passed the validator.
 
@@ -841,7 +841,9 @@ $[\SetupDevRocketLo,\SetupDevRocketHi]$ in the same subsampling, most of the gai
 (\SetupDevRocketMixSetup{} vs \SetupDevRocketMixGen), a class whose traces did not inform its design (those of
 conditionals did, development ones included). On BOOM it kills fewer (\SetupDevBoomSetup{} vs \SetupDevBoomGen,
 $\SetupDevBoomDelta\,[\SetupDevBoomLo,\SetupDevBoomHi]$): five of the six mutants it misses are killed only by LLM-template
-programs, which the generator pool contains and the setup pool does not.
+programs, which the generator pool contains and the setup pool does not. Replacing ext by setup in the generator pool
+(120 programs each of base, LLM templates and setup) keeps both: \SetupMixRocketKilled{} and \SetupMixBoomKilled{} killed,
+$\SetupMixRocketDelta\,[\SetupMixRocketLo,\SetupMixRocketHi]$ and $\SetupMixBoomDelta\,[\SetupMixBoomLo,\SetupMixBoomHi]$.
 
 We also tried telling the model where the bug is. Diffing every mutant against its bug-free netlist locates it to a module
 (all 60 published bugs, 1,577 of 1,595 training and development mutants), and a control token per module class conditions training
