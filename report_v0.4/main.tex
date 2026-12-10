@@ -759,7 +759,9 @@ CSR probes (avoiding six core--Spike differences its calibration found, Sec.~\re
 \SetupRocketNeverPoss{} of the activatable never-activated conditionals (ext \SetupRocketNeverPossExt; none proven impossible) and,
 with 360 programs, kills \SetupRocketKills{} of the \SetupRocketCand{} unkilled ones it activates; on the published bugs it adds
 conditionals~\RocSetupCondNewList{} on every seed, conditional~4 found by no other fuzzer. The two activatable Rocket
-conditionals left need debug mode or alter a compressed hint that writes \code{x0}. On BOOM, whose breakpoints never fire on
+conditionals left need debug mode or alter a compressed hint that writes \code{x0}. PMP access faults in U/S add
+two factory kills, one in the pipeline via an instruction access fault; the remaining traces involve debug-only CSRs,
+data-cache replays and page faults. On BOOM, whose breakpoints never fire on
 loads and stores, it activates \SetupBoomNeverPoss{} (ext \SetupBoomNeverPossExt), kills \SetupBoomKills{} of
 \SetupBoomCand{} and detects the branch-queue conditional~\BoomSetupCondNewList{} that otherwise only the LLM templates find.
 
@@ -834,7 +836,7 @@ labelled 720 of the model's own samples against 100 per core and class of the tr
 bodies. The filter is now enforced (4 BOOM kills remain); BOOM's divide and square-root unit thus stays untested by every
 generator here and by Cascade, unless the gate mode of Sec.~\ref{sec:soundness} is used. Retrained on these labels
 and its own kills (Table~\ref{tab:learned}), the 11M model gains $+1.5$ mutants; retrained after both fixes on the pool's kills
-alone (round~3), $+2.1$ and $+2.0$, the best so far but not significant (no gain in 9\% and 17\% of subsampled pairs); its own kills make it worse ($+1.4$, $+0.6$).
+alone (round~3), $+2.1$ and $+2.0$, the best so far but not significant; its own kills make it worse ($+1.4$, $+0.6$).
 On Rocket the hardware-grounded alternative does what training did not: 360 programs of the setup profile (Sec.~\ref{sec:llmgen})
 kill \SetupDevRocketSetup{} of the \SetupDevRocketMutants{} Rocket development mutants, \SetupDevRocketDelta{}
 $[\SetupDevRocketLo,\SetupDevRocketHi]$ in the same subsampling, most of the gain on mix-ups
