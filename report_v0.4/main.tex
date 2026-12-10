@@ -270,8 +270,8 @@ method). Between seven and twelve
 processes shared the eight cores, so seconds and per-process throughput in the benchmark tables are measured under load; a separate
 single-process run on the idle machine gives the throughput figure of Sec.~\ref{sec:sota}.
 
-The Rocket and BOOM campaigns (Sec.~\ref{sec:sota}) ran on the same laptop and on GitHub-hosted runners (4 cores, 16\,GB) from a
-pinned container image; both give identical results for the same seeds.
+The Rocket and BOOM campaigns ran on the same laptop and on GitHub-hosted runners (4 cores, 16\,GB) from a pinned container
+image; both give identical results for the same seeds, and each result stores a hash of the setup it ran on.
 
 \paragraph*{LLM experiments} All LLM requests use a free-tier Gemini key and pass through a request budget per model (daily cap,
 minimum interval, no retry after a quota error, every request logged). Each experiment is pinned to one model with no silent fallback,
