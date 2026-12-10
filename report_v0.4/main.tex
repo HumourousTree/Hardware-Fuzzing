@@ -829,8 +829,8 @@ and kill as many held-out mutants as the three generators it learned from, but n
 and fine-tuning on kills changes little. The reason is visible in the data: the preference signal exists only for mutants that some
 pool program already kills, so the model learns the pool's best programs rather than new ones. The one difference on published bugs is
 Rocket mix-up~9, which none of DifuzzRTL, ProcessorFuzz and Cascade detects: two samples of the 85M model kill it (a register
-mismatch, reproduced in a separate run) and none of the 360 pool programs does, although our longer campaigns with the extended
-and LLM-template profiles also find it (Table~\ref{tab:rocket}), so it is not beyond our generators, only rare in a 360-program pool. BOOM agrees: no interval
+mismatch, reproduced in a separate run) and none of the 360 pool programs does, but our longer
+campaigns also find it (Table~\ref{tab:rocket}): it is rare in a 360-program pool, not beyond our generators. BOOM agrees: no interval
 excludes zero, and the 85M model's extra published bug, conditional~4, is one our LLM-template campaign finds on every seed. To create the missing signal we
 labelled 720 of the model's own samples against 100 per core and class of the training mutants no generator program kills
 (on-policy round); this found 2 new Rocket kills and, at first, 25 on BOOM, of which 21 turned out to need \code{fsqrt} and
@@ -844,8 +844,9 @@ kill \SetupDevRocketSetup{} of the \SetupDevRocketMutants{} Rocket development m
 $[\SetupDevRocketLo,\SetupDevRocketHi]$ in the same subsampling, most of the gain on mix-ups
 (\SetupDevRocketMixSetup{} vs \SetupDevRocketMixGen), a class whose traces did not inform its design (those of
 conditionals did, development ones included). On BOOM it kills fewer (\SetupDevBoomSetup{} vs \SetupDevBoomGen,
-$\SetupDevBoomDelta\,[\SetupDevBoomLo,\SetupDevBoomHi]$): five of the six mutants it misses are killed only by LLM-template
-programs, which the generator pool contains and the setup pool does not. Replacing ext by setup in the generator pool
+$\SetupDevBoomDelta\,[\SetupDevBoomLo,\SetupDevBoomHi]$), but adding FMAs, conversions and boundary FP operands, which BOOM's
+unactivated conditionals need, kills \SetupFpDevBoomKilled{} ($\SetupFpDevBoomVsSetup\,[\SetupFpDevBoomVsLo,\SetupFpDevBoomVsHi]$ over setup,
+$\SetupFpDevBoomDelta\,[\SetupFpDevBoomLo,\SetupFpDevBoomHi]$ vs the generators). Replacing ext by setup in the generator pool
 (120 programs each of base, LLM templates and setup) keeps both: \SetupMixRocketKilled{} and \SetupMixBoomKilled{} killed,
 $\SetupMixRocketDelta\,[\SetupMixRocketLo,\SetupMixRocketHi]$ and $\SetupMixBoomDelta\,[\SetupMixBoomLo,\SetupMixBoomHi]$.
 
