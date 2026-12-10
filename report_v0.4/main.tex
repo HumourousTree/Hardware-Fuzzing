@@ -625,7 +625,7 @@ finds \the\numexpr\GenRocketFlashBeyond+\GenBoomFlashBeyond\relax{} bugs that no
 facts temper this. First, ChipFuzzer reports 20 bugs on each core, more than our best (\the\numexpr\GenRocketExtMix+\GenRocketExtCond\relax{}
 and \the\numexpr\GenBoomFlashMix+\GenBoomFlashCond\relax), with commercial LLMs and 24\,h per bug; it publishes no per-bug data, so we
 cannot tell which bugs differ. Second, our budgets are far smaller (5 seeds of at most \RocBudget{} programs, minutes per bug), which
-favours the published fuzzers, and our detections are counted only after replay, which no other system reports.
+favours the published fuzzers, and our detections count only after replay, which no other system reports.
 
 \subsection{Per bug: Rocket and BOOM}\label{sec:rocket}
 \begin{figure*}[t]
@@ -675,8 +675,7 @@ mix-up from its own copy of the design, so the bug-free references are those cop
 \BoomMixGoldenRefs{} on BOOM) plus the multiplexer reference, whose internal Encarsia cells we lower to standard multiplexers. Two
 gates make every count sound. \emph{Calibration:} before any bug is fuzzed, every reference must agree with Spike on
 \RocMixGoldenProgs{}--\RocExtMixGoldenProgs{} programs. \emph{Replay:} every detecting program is re-run on the bug's own reference and
-on the buggy core and counts only if the reference matches Spike and the buggy core does not. All campaigns were also reproduced
-bit-identically on cloud runners from a pinned container image.
+on the buggy core; it counts only if just the reference matches Spike.
 
 \paragraph*{Rocket} The random generator (RV64IMFD, loads and stores, branches, FP CSRs; no exceptions, no compressed code) detects
 \RocMixOurs{} of 15 mix-ups, exactly Cascade's set, and \RocCondOurs{} conditionals (Table~\ref{tab:rocket}, Fig.~\ref{fig:rocket}).
@@ -701,11 +700,14 @@ never earlier, later in \CovRocketLater{} runs, and costs
 \MinRocketMinMedian{} (at most \MinBoomMinMax), all 1-minimal, in a median of \MinRocketTestsMedian{} tests; for \MinRocketEmptyBugs{} and \MinBoomEmptyBugs{} bugs the
 prologue and register dump alone can suffice.
 
+\paragraph*{Failure fingerprints} Hashing each failure's kind and first differing slot turns \FpRocketRawFailures{} failures of
+\FpRocketRawBugs{} Rocket mutants into \FpRocketSlotFps{} ids; one failure per id finds \FpRocketTriageFive\% of five
+bugs (BOOM \FpBoomTriageFive\%). Hangs have no signature: \FpRocketOnlyHang{} Rocket and \FpBoomOnlyHang{} BOOM mutants only hang.
+
 \paragraph*{Speed and checkpoints} Simulators at -O1 (Cascade uses -O0) give identical campaigns, \SpeedRocketFactor$\times$ (Rocket)
 and \SpeedBoomFactor$\times$ (BOOM) faster; stopping Spike at the end of the program instead of its next poll brings Rocket to
-\SpeedRocketTotal$\times$ in total, again with identical results. Dumping the registers after every generator block is sound but finds no new bug on Rocket,
-costs \CkRocketSlowdown$\times$, and hides one bug on all seeds: the dump between a divide and a back-to-back write of the same register
-stalls on the divide, so per-instruction checking needs a passive commit trace.
+\SpeedRocketTotal$\times$ in total, again with identical results. Register dumps after every generator block find no new Rocket bug,
+cost \CkRocketSlowdown$\times$ and hide one bug (a dump stalls behind a divide), so per-instruction checking needs a passive commit trace.
 
 \begin{table}[t]
 \centering\scriptsize
