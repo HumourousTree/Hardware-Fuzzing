@@ -56,7 +56,7 @@ benchmark, where DifuzzRTL, ProcessorFuzz and Cascade have per-bug results, Benc
 ProcessorFuzz on Rocket (one bug short of Cascade) and exceeds all three on BOOM; LLM-written generator templates, derived only from measured ISA gaps and validated on the bug-free cores, raise detection to
 \the\numexpr\GenRocketFlashMix+\GenRocketFlashCond\relax{} and \the\numexpr\GenBoomFlashMix+\GenBoomFlashCond\relax{} of 30 and find
 \the\numexpr\GenRocketFlashBeyond+\GenBoomFlashBeyond\relax{} bugs none of the three detects, with a few free-tier requests and minutes
-per bug; setup sequences derived from model-checking traces of never-activated bugs find a Rocket bug no fuzzer had found.
+per bug; setup sequences derived from model checking of never-activated bugs find a Rocket and a BOOM bug no fuzzer had found.
 ChipFuzzer reports more (20 per core) with commercial models and 24\,h per bug. Every detection is replayed on its bug-free
 core; these checks exposed five Rocket and BOOM floating-point and CSR behaviours that differ from Spike and would otherwise have been
 reported as bugs, and applied to each program instead of filtering those behaviours they add a BOOM bug none of the three detects
@@ -749,7 +749,7 @@ validator rejects load-reserved/store-conditional patterns whose outcome is impl
 outcome: on Rocket, the cheap model's templates add one mix-up and one conditional to the random generator, while the stronger
 model's templates find \GenRocketFlashMix{} mix-ups, almost the \GenRocketExtMix{} of the hand-designed extension; on BOOM, where the
 hand-designed extension adds nothing, they find a broken conditional in a branch queue that no published fuzzer and none of our other
-generators detects (on all five seeds, as a hang of the buggy core). The architecture therefore works on these cores, from a few
+generators detects (on all five seeds, as a hang of the buggy core). The architecture thus works from a few
 free-tier requests, and its benefit grows with the model. Naming the modules where training mutants survive does not help
 (Rocket/BOOM bugs \TplRocketTgt/\TplBoomTgt{} vs \TplRocketCtl/\TplBoomCtl{} for an equal-budget control).
 Activation monitors locate the gap: \ActCondNeverPct\% of unkilled conditionals are never activated (\BmcNeverImp/\BmcNever{} never can be), \ActMixStuckPct\% of mix-ups are, then masked.
@@ -757,15 +757,17 @@ Activation monitors locate the gap: \ActCondNeverPct\% of unkilled conditionals 
 \paragraph*{Setup sequences} Model-checking traces of the activatable but never-activated conditionals (\BmcNeverPossRocket{}
 on Rocket, \BmcNeverPossBoom{} on BOOM) name the state they need. A \emph{setup} profile adds it to the extension: U/S round trips
 with random exception delegation, a supervisor software interrupt, counters, U/S data breakpoints, FP loads and stores, fences and
-CSR probes (avoiding six core--Spike differences its calibration found, Sec.~\ref{sec:soundness}). On Rocket it activates
-\SetupRocketNeverPoss{} of the activatable never-activated conditionals (ext \SetupRocketNeverPossExt; none proven impossible) and,
+CSR probes (avoiding six core--Spike differences, Sec.~\ref{sec:soundness}). On Rocket it activates
+\SetupRocketNeverPoss{} of the activatable never-activated conditionals (ext \SetupRocketNeverPossExt) and,
 with 360 programs, kills \SetupRocketKills{} of the \SetupRocketCand{} unkilled ones it activates; on the published bugs it adds
-conditionals~\RocSetupCondNewList{} on every seed, conditional~4 found by no other fuzzer. The two activatable Rocket
-conditionals left need debug mode or alter a compressed hint that writes \code{x0}. PMP access faults in U/S add
-two factory kills and Sv39 page faults one (a hang after an instruction page fault); the remaining traces
-need debug-only CSRs or data-cache replays. On BOOM, whose breakpoints never fire on
+conditionals~\RocSetupCondNewList{} on every seed, conditional~4 found by no other fuzzer. On BOOM, whose breakpoints never fire on
 loads and stores, it activates \SetupBoomNeverPoss{} (ext \SetupBoomNeverPossExt), kills \SetupBoomKills{} of
-\SetupBoomCand{} and detects the branch-queue conditional~\BoomSetupCondNewList{} that otherwise only the LLM templates find.
+\SetupBoomCand{} and detects conditional~\BoomSetupCondNewList{}, otherwise found only by the LLM templates. Running counters read
+around a dependent chain and kept only as a predicate (\code{minstret} advanced by its length, \code{mcycle} by half) kill Rocket
+conditional~\TickPoolRocketNewCond{} (\code{minstret}; only Cascade finds it) and BOOM conditional~\TickPoolBoomNewCond{}, the
+same bug in \code{mcycle}, found by no fuzzer: differential testing ignores timing. PMP and Sv39 faults in U/S add three factory
+kills; the remaining traces need debug-only CSRs or data-cache replays, and Rocket's last activatable conditional alters an
+\code{x0} hint.
 
 \begin{table*}[t]
 \centering\scriptsize
@@ -780,8 +782,8 @@ GoldenFuzz and Lyra train generators from scratch on coverage~\cite{goldenfuzz,l
 the benchmark itself measures, and evaluate it on bugs it never saw. \emph{Mutants.} Encarsia's injector applied to the Rocket and
 BOOM netlists gives 828 and 906 signal mix-up candidates (761 and 891 distinct netlists) and 406 and 516 broken conditionals; we
 sample 400 per core and class (395 for Rocket conditionals), drop duplicates by netlist hash, and exclude any netlist identical to a
-published bug, which stays held out. 15\% of the mutants form a development split. The conditional pass of the injector crashed
-after a few dozen candidates: \code{std::vector::erase(end())}, undefined behaviour, which we patched and reported upstream.
+published bug, which stays held out. 15\% of the mutants form a development split. We patched and reported
+upstream a crash in the injector's conditional pass.
 \emph{Labels.} Every mutant is simulated against 360 gated programs per core (120 each from the random, extended and LLM-template
 generators; Spike and the bug-free core agree and stop), so a program cannot ``kill'' by hanging or by an implementation-defined
 difference: 183 and 112 Rocket and 210 and 62 BOOM mutants (mix-up, conditional) are killed; the rest are unkilled, never training targets.
@@ -789,8 +791,7 @@ A module-level Yosys proof (each \code{\$pmux} read first-match, as simulated) s
 equivalent (\EqDevRocket{} and \EqDevBoom{} development mutants), none of the \EqPublished{} published bugs. \emph{Model.} Program bodies are tokenised by ISA field (mnemonic, register, CSR, rounding
 mode, label, immediates as sign and hex digits; 607 tokens, lossless) and placed in the same harness as every generator. A decoder
 with 11M or 85M parameters is pretrained on 400k generator bodies (127M tokens), fine-tuned on pool programs weighted by the training
-mutants they kill, then preference-optimised (DPO) on killer/non-killer pairs. Pretraining reaches the generators' entropy floor:
-validation loss 1.869 (11M) against 1.864 (85M). \emph{Decoding} is constrained by an ISA grammar derived from the generators
+mutants they kill, then preference-optimised (DPO) on killer/non-killer pairs. \emph{Decoding} is constrained by an ISA grammar derived from the generators
 (operand signatures, immediate ranges with a lookahead that never dead-ends, register sets of compressed instructions, the harness
 rules); it accepts all unseen generator bodies, and with it every sample assembles (4{,}608 of 4{,}608 per model) against 90.6--92.6\%
 without it, at about 10\% extra decoding time.
@@ -1001,11 +1002,9 @@ certification separates them; measured that way, a free-tier LLM repairs more bu
 Third, on the 60 Rocket and BOOM bugs of Encarsia, the instruction classes a generator emits matter more than its feedback: a random
 generator with a calibrated, replayed oracle matches DifuzzRTL and ProcessorFuzz on Rocket and exceeds all three published fuzzers on
 BOOM, and LLM-written templates
-derived only from measured ISA gaps nearly match a hand-designed extension and find bugs none of them reports. ChipFuzzer still reports more bugs per core, and our loop is far slower than FPGA fuzzers. We also measured
-a dual-hart PicoRV32 whose replayable arbiter log lets delta debugging shrink timing-sensitive failures where
-free-running minimisation stalls, and a small generator trained on mutant kills that matches, but does not beat, the generators it
-learned from. Rewarding activation did not help, but building the state that model-checking traces of never-activated bugs
-name did: it found a Rocket bug no fuzzer had found. The next steps are passive per-instruction checking, faster reference
+derived only from measured ISA gaps nearly match a hand-designed extension and find bugs none of them reports. ChipFuzzer still reports more bugs per core, and our loop is far slower than FPGA fuzzers. A replayable arbiter log lets delta debugging
+shrink timing-sensitive dual-hart failures, and a generator trained on mutant kills matches, but does not beat, its teachers. Rewarding activation did not help, but building the state that model-checking traces of never-activated bugs
+name did: it found a Rocket bug no fuzzer had found, and self-checked counter reads a BOOM one. The next steps are passive per-instruction checking, faster reference
 simulation, and the FPGA stages (Sec.~\ref{sec:fpga}).
 
 \section*{Artifact}
