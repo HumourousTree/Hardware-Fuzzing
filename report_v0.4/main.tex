@@ -762,8 +762,8 @@ CSR probes (avoiding six core--Spike differences its calibration found, Sec.~\re
 with 360 programs, kills \SetupRocketKills{} of the \SetupRocketCand{} unkilled ones it activates; on the published bugs it adds
 conditionals~\RocSetupCondNewList{} on every seed, conditional~4 found by no other fuzzer. The two activatable Rocket
 conditionals left need debug mode or alter a compressed hint that writes \code{x0}. PMP access faults in U/S add
-two factory kills, one in the pipeline via an instruction access fault; the remaining traces involve debug-only CSRs,
-data-cache replays and page faults. On BOOM, whose breakpoints never fire on
+two factory kills and Sv39 page faults one (a hang after an instruction page fault); the remaining traces
+need debug-only CSRs or data-cache replays. On BOOM, whose breakpoints never fire on
 loads and stores, it activates \SetupBoomNeverPoss{} (ext \SetupBoomNeverPossExt), kills \SetupBoomKills{} of
 \SetupBoomCand{} and detects the branch-queue conditional~\BoomSetupCondNewList{} that otherwise only the LLM templates find.
 
