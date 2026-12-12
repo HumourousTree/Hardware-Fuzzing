@@ -6,3 +6,5 @@
 *.fdb_latexmk
 *.fls
 public_build/
+__pycache__/
+*.pyc
