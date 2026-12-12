@@ -828,16 +828,13 @@ Generators & & 46 & & 18\\
 Table~\ref{tab:learned} gives the outcome. A model trained from scratch writes programs that pass the gate (over 98\% of grammar-constrained samples)
 and kill as many held-out mutants as the three generators it learned from, but not significantly more: every interval includes zero,
 and fine-tuning on kills changes little. The reason is visible in the data: the preference signal exists only for mutants that some
-pool program already kills, so the model learns the pool's best programs rather than new ones. The one difference on published bugs is
-Rocket mix-up~9, which none of DifuzzRTL, ProcessorFuzz and Cascade detects: two samples of the 85M model kill it (a register
-mismatch, reproduced in a separate run) and none of the 360 pool programs does, but our longer
-campaigns also find it (Table~\ref{tab:rocket}): it is rare in a 360-program pool, not beyond our generators. BOOM agrees: no interval
+pool program already kills, so the model learns the pool's best programs rather than new ones. The one difference on published bugs,
+Rocket mix-up~9 (missed by all three published fuzzers), is killed by two 85M samples and no pool program, but our longer
+campaigns also find it (Table~\ref{tab:rocket}): it is rare in the pool, not beyond our generators. BOOM agrees: no interval
 excludes zero, and the 85M model's extra published bug, conditional~4, is one our LLM-template campaign finds on every seed. To create the missing signal we
 labelled 720 of the model's own samples against 100 per core and class of the training mutants no generator program kills
-(on-policy round); this found 2 new Rocket kills and, at first, 25 on BOOM, of which 21 turned out to need \code{fsqrt} and
-\code{fdiv.d}: the model had learned them from Rocket's templates, and the harness did not apply BOOM's quirk filter to model-written
-bodies. The filter is now enforced (4 BOOM kills remain); BOOM's divide and square-root unit thus stays untested by every
-generator here and by Cascade, unless the gate mode of Sec.~\ref{sec:soundness} is used. Retrained on these labels
+(on-policy round); this found 2 new Rocket and 4 BOOM kills (21 more needed \code{fsqrt} or \code{fdiv.d}, learned from Rocket's templates, which
+BOOM's quirk filter excludes and the harness first failed to apply to model-written bodies). Retrained on these labels
 and its own kills (Table~\ref{tab:learned}), the 11M model gains $+1.5$ mutants; retrained after both fixes on the pool's kills
 alone (round~3), $+2.1$ and $+2.0$, the best so far but not significant; its own kills make it worse ($+1.4$, $+0.6$).
 On Rocket the hardware-grounded alternative does what training did not: 360 programs of the setup profile (Sec.~\ref{sec:llmgen})
@@ -854,8 +851,7 @@ $\SetupMixRocketDelta\,[\SetupMixRocketLo,\SetupMixRocketHi]$ and $\SetupMixBoom
 We also tried telling the model where the bug is. Diffing every mutant against its bug-free netlist locates it to a module
 (all 60 published bugs, 1,577 of 1,595 training and development mutants), and a control token per module class conditions training
 and sampling. The model barely uses the token: conditioning on the right module changes the likelihood of a killer by
-$\pm0.05$ nats per program, the instruction mix of the samples is the same for every module, and classifier-free guidance does not
-recover a difference. Samples for a mutant's module kill Rocket development mutants slightly more often than untargeted ones
+$\pm0.05$ nats per program, and the samples' instruction mix is the same for every module, even with classifier-free guidance. Samples for a mutant's module kill Rocket development mutants slightly more often than untargeted ones
 ($+1.4$ points per program, $[+0.3,+2.7]$, almost all in the multiplier--divider), but not the published bugs (17 either way):
 the same programs kill mutants in many modules, so kills of random programs carry little information about location.
 
