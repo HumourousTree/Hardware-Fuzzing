@@ -56,7 +56,7 @@ benchmark, where DifuzzRTL, ProcessorFuzz and Cascade have per-bug results, Benc
 ProcessorFuzz on Rocket (one bug short of Cascade) and exceeds all three on BOOM; LLM-written generator templates, derived only from measured ISA gaps and validated on the bug-free cores, raise detection to
 \the\numexpr\GenRocketFlashMix+\GenRocketFlashCond\relax{} and \the\numexpr\GenBoomFlashMix+\GenBoomFlashCond\relax{} of 30 and find
 \the\numexpr\GenRocketFlashBeyond+\GenBoomFlashBeyond\relax{} bugs none of the three detects, with a few free-tier requests and minutes
-per bug; setup sequences derived from model checking of never-activated bugs find a Rocket and a BOOM bug no fuzzer had found.
+per bug; setup sequences derived from model checking of never-activated bugs, and instruction kinds no generator emitted, find four bugs no fuzzer had found.
 ChipFuzzer reports more (20 per core) with commercial models and 24\,h per bug. Every detection is replayed on its bug-free
 core; these checks exposed five Rocket and BOOM floating-point and CSR behaviours that differ from Spike and would otherwise have been
 reported as bugs, and applied to each program instead of filtering those behaviours they add a BOOM bug none of the three detects
@@ -754,20 +754,21 @@ free-tier requests, and its benefit grows with the model. Naming the modules whe
 (Rocket/BOOM bugs \TplRocketTgt/\TplBoomTgt{} vs \TplRocketCtl/\TplBoomCtl{} for an equal-budget control).
 Activation monitors locate the gap: \ActCondNeverPct\% of unkilled conditionals are never activated (\BmcNeverImp/\BmcNever{} never can be), \ActMixStuckPct\% of mix-ups are, then masked.
 
-\paragraph*{Setup sequences} Model-checking traces of the activatable but never-activated conditionals (\BmcNeverPossRocket{}
-on Rocket, \BmcNeverPossBoom{} on BOOM) name the state they need. A \emph{setup} profile adds it to the extension: U/S round trips
+\paragraph*{Setup sequences} Model-checking traces of the activatable but never-activated conditionals (\BmcNeverPossRocket/\BmcNeverPossBoom{}
+on Rocket/BOOM) name the state they need. A \emph{setup} profile adds it to the extension: U/S round trips
 with random exception delegation, a supervisor software interrupt, counters, U/S data breakpoints, FP loads and stores, fences and
 CSR probes (avoiding six core--Spike differences, Sec.~\ref{sec:soundness}). On Rocket it activates
 \SetupRocketNeverPoss{} of the activatable never-activated conditionals (ext \SetupRocketNeverPossExt) and,
 with 360 programs, kills \SetupRocketKills{} of the \SetupRocketCand{} unkilled ones it activates; on the published bugs it adds
-conditionals~\RocSetupCondNewList{} on every seed, conditional~4 found by no other fuzzer. On BOOM, whose breakpoints never fire on
-loads and stores, it activates \SetupBoomNeverPoss{} (ext \SetupBoomNeverPossExt), kills \SetupBoomKills{} of
-\SetupBoomCand{} and detects conditional~\BoomSetupCondNewList{}, otherwise found only by the LLM templates. Running counters read
-around a dependent chain and kept only as a predicate (\code{minstret} advanced by its length, \code{mcycle} by half) kill Rocket
+conditionals~\RocSetupCondNewList{} on every seed, conditional~4 found by no other fuzzer. On BOOM it
+activates \SetupBoomNeverPoss{} (ext \SetupBoomNeverPossExt), kills \SetupBoomKills{} of
+\SetupBoomCand{} and detects conditional~\BoomSetupCondNewList{}, otherwise found only by the LLM templates. Running counters
+kept only as a predicate kill Rocket
 conditional~\TickPoolRocketNewCond{} (\code{minstret}; only Cascade finds it) and BOOM conditional~\TickPoolBoomNewCond{}, the
-same bug in \code{mcycle}, found by no fuzzer: differential testing ignores timing. PMP and Sv39 faults in U/S add three factory
-kills; the remaining traces need debug-only CSRs or data-cache replays, and Rocket's last activatable conditional alters an
-\code{x0} hint.
+same bug in \code{mcycle}, found by no fuzzer: differential testing ignores timing. Code rewritten behind a \code{fence.i},
+reserved compressed encodings and atomics kill Rocket mix-ups~\RarePoolRocketNewMix{} (found by
+no fuzzer) and BOOM mix-up~\RarePoolBoomNewMix{}; all 15 Rocket mix-ups now fall. PMP and Sv39 faults in U/S add three factory
+kills; the remaining traces need debug-only CSRs or data-cache replays.
 
 \begin{table*}[t]
 \centering\scriptsize
@@ -1000,7 +1001,7 @@ generator with a calibrated, replayed oracle matches DifuzzRTL and ProcessorFuzz
 BOOM, and LLM-written templates
 derived only from measured ISA gaps nearly match a hand-designed extension and find bugs none of them reports. ChipFuzzer still reports more bugs per core, and our loop is far slower than FPGA fuzzers. A replayable arbiter log lets delta debugging
 shrink timing-sensitive dual-hart failures, and a generator trained on mutant kills matches, but does not beat, its teachers. Rewarding activation did not help, but building the state that model-checking traces of never-activated bugs
-name did: it found a Rocket bug no fuzzer had found, and self-checked counter reads a BOOM one. The next steps are passive per-instruction checking, faster reference
+name did: with self-checked counters and rare instruction kinds it found four bugs no fuzzer had found. The next steps are passive per-instruction checking, faster reference
 simulation, and the FPGA stages (Sec.~\ref{sec:fpga}).
 
 \section*{Artifact}
