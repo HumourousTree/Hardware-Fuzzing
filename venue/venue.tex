@@ -1,0 +1,322 @@
+\documentclass[conference,10pt]{IEEEtran}
+% Focused conference version (working draft). Not built by the preprint workflow (that builds report_v0.4/main.tex).
+% Numbers come from ../report_v0.4/generated/results.tex (tools/compare_literature.py) and from generated/accounting.tex
+% (tools/miss_accounting.py in the code repository); hard-coded numbers are kept to those stated in results/v0.9/*/SUMMARY.md of the code repository.
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{amsmath,amssymb}
+\usepackage{xcolor}
+\usepackage{url}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,calc}
+\usepackage[hidelinks]{hyperref}
+
+\input{../report_v0.4/generated/results.tex}
+\IfFileExists{generated/accounting.tex}{\input{generated/accounting.tex}}{}
+\IfFileExists{generated/timing_rocket.tex}{\input{generated/timing_rocket.tex}}{}
+
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\gen}[1]{\IfFileExists{generated/#1}{\input{generated/#1}}{\emph{(table not generated)}}}
+\newcommand{\sys}{BenchFuzz}
+\tikzset{
+  blk/.style={draw,rounded corners=2pt,align=center,font=\scriptsize,inner sep=2.5pt,minimum height=7mm},
+  hw/.style={blk,fill=orange!14}, gen/.style={blk,fill=blue!8}, ana/.style={blk,fill=gray!12},
+  arr/.style={-{Stealth[length=1.6mm]},semithick},
+}
+
+\begin{document}
+
+\title{Every Miss Explained: Diagnosing Why CPU Fuzzers Miss Injected Bugs,\\ and Stimulus Built From the Diagnosis}
+
+\author{\IEEEauthorblockN{Subodh Satish Dalvi}
+\IEEEauthorblockA{School of Electrical and Computer Engineering, The University of Sydney\\
+Working draft --- December 2026}}
+
+\maketitle
+
+\begin{abstract}
+CPU fuzzers are now compared by how many injected bugs they detect. Encarsia, the benchmark that made such comparisons possible,
+reports for DifuzzRTL, ProcessorFuzz and Cascade per-bug results on 30 Rocket and 30 BOOM bugs after 24\,h each, and newer fuzzers
+quote counts on the same bugs. A count says how many bugs a fuzzer missed but not why. We ask the question per bug and answer it with
+four instruments: activation and propagation monitors inside the mutated module, any-state and bounded model checking of the
+activation condition, a reading of the netlist change itself, and a timing oracle against the bug-free RTL. The answer changes what
+the benchmark measures: \BmcPubImp{} of its 30 broken conditionals can never be activated in simulation, because the injected table
+entry is shadowed under the first-match semantics every simulator implements, so no fuzzer can detect them and the scores of all
+fuzzers sit on effective denominators of 23 (Rocket) and 24 (BOOM). The answer also says what stimulus is missing, and each class of
+miss has a cheap remedy: setup sequences read off model-checking traces, self-checked predicates over values that legitimately differ
+from the ISA model, instruction kinds that no generator emits but a netlist diff names, and a sweep of the operand space a datapath
+optimisation depends on. Built from these diagnoses, \sys{} detects \AccRocketOurs{} of the \AccRocketActivatable{} activatable Rocket bugs and \AccBoomOurs{} of the
+\AccBoomActivatable{} BOOM bugs (DifuzzRTL \AccRocketDifuzzRTL{} and \AccBoomDifuzzRTL, ProcessorFuzz \AccRocketProcessorFuzz{} and
+\AccBoomProcessorFuzz, Cascade \AccRocketCascade{} and \AccBoomCascade), including \AccBeyond{} that no published fuzzer detects,
+with minutes of simulation per bug and every detection replayed on the bug's own bug-free copy. The three bugs we still miss are each diagnosed: all are activated and reach
+their module's outputs in a few programs, but in 356--360 programs per bug neither an architectural value nor the cycle count ever
+differs from the bug-free core (one changes only the expansion of HINTs, whose writes to \code{x0} are discarded). On held-out mutants from the same injector, the same remedies kill mutants
+they were not written for. We close with recommendations for benchmark design: report activatability, equivalence and timing-only
+effects with every injected bug.
+\end{abstract}
+
+\begin{IEEEkeywords}
+CPU fuzzing, bug injection, benchmark validity, model checking, RISC-V, differential testing
+\end{IEEEkeywords}
+
+%% =====================================================================
+\section{Introduction}
+%% =====================================================================
+Processor fuzzers generate instruction streams, run them on RTL and compare the result with an ISA model~\cite{rfuzz,difuzzrtl,
+processorfuzz,thehuzz,cascade}. For years they were evaluated on different designs, coverage metrics and budgets, so their numbers
+could not be compared. Encarsia~\cite{encarsia} changed that: it injects realistic bugs (signal mix-ups and broken conditionals) into
+the netlists of Rocket and BOOM, one bug per design copy, and reports which of 30 bugs per core DifuzzRTL, ProcessorFuzz and Cascade
+detect in 24\,h. Newer fuzzers quote counts on the same bugs~\cite{chipfuzzer}. The benchmark has become the yardstick.
+
+A count on such a benchmark answers ``how many'' but not ``why not''. A bug can be missed because no program reaches its activation
+condition, because its effect never leaves the mutated module, because it leaves the module but is masked before the oracle looks,
+because it changes only timing, which an ISA model cannot see, or because it cannot be activated at all. These causes call for
+entirely different responses, from more stimulus to a different oracle to removing the bug from the denominator. Without knowing which
+cause applies, a higher count can come from a better fuzzer or from a different choice of bugs, and a missed bug teaches nothing.
+
+This paper diagnoses every miss. We instrument each injected bug with monitors that report the first cycle at which the mutated signal
+differs from the original (\emph{activation}) and at which an output of the mutated module differs (\emph{propagation}); we ask a SAT
+solver whether any state of the module can activate the bug at all, and from reset, which inputs do; we read the netlist change to
+name the instructions that would expose an activated bug; and we compare cycle counts against the bug-free RTL to separate
+timing-only effects from masked ones. Each diagnosis then becomes stimulus or a verdict.
+
+\paragraph*{Contributions}
+\begin{itemize}
+  \item \textbf{A validity audit of the Encarsia benchmark} (Sec.~\ref{sec:audit}). \BmcPubImp{} of the 30 published broken
+        conditionals can never be activated in simulation: the injected entry of a case table is shadowed by an earlier entry under
+        first-match semantics, and differs only under the last-match reading of the SAT check the injector used. No fuzzer, published
+        or ours, detects any of them. Among the factory's own mutants, \EqProven{} are equivalent and \BmcNeverImp{} more can never be
+        activated. Effective denominators are 23 and 24, not 30.
+  \item \textbf{A per-bug miss diagnosis} (Sec.~\ref{sec:diag}) combining activation and propagation monitors, any-state and bounded
+        model checking, netlist diffs and a timing oracle against the bug-free RTL, applied to all 60 published bugs and to
+        \ActMix{}+\ActCond{} unkilled factory mutants.
+  \item \textbf{Stimulus derived from the diagnosis} (Sec.~\ref{sec:remedies}): setup sequences from model-checking traces,
+        predicates over values that may legitimately differ from the ISA model, instruction kinds named by netlist diffs, and operand
+        sweeps for datapath optimisations; each is validated on the bug-free cores before use.
+  \item \textbf{A complete account of the 60 published bugs} (Sec.~\ref{sec:eval}): \sys{} detects \AccOurs{} of the \AccActivatable{} activatable bugs,
+        \AccBeyond{} of them detected by no published fuzzer, and each of the remaining three has a named cause; the remedies also kill held-out
+        mutants they were not written for.
+\end{itemize}
+
+%% =====================================================================
+\section{Background}\label{sec:bg}
+%% =====================================================================
+\paragraph*{Encarsia} Encarsia~\cite{encarsia} injects two bug classes into a Yosys netlist of the core. A \emph{signal mix-up}
+replaces the driver of one cell input with another signal of the same module; a \emph{broken conditional} changes one entry of a
+multiplexer table (Yosys' \code{\$pmux} with its select patterns). Each injected bug is checked by Yosys' SAT solver to differ from the
+original in some state, and the EnCorpus release contains, per core, 15 published bugs of each class and the injector, which produces
+hundreds more (we call those \emph{factory} mutants). The published evaluation ran DifuzzRTL~\cite{difuzzrtl},
+ProcessorFuzz~\cite{processorfuzz} and Cascade~\cite{cascade} for 24\,h per bug.
+
+\paragraph*{Oracle} All fuzzers above compare architectural state with an ISA model (Spike). \sys{} runs each bug in Cascade's SoC
+under Verilator and compares an end-state dump (integer and FP registers, CSRs and a data region) with Spike; a run that does not stop
+also counts. Two gates keep every count sound: before a bug is fuzzed, its own bug-free copy must agree with Spike on every
+calibration program, and every detecting program is replayed on that copy and counts only if the copy matches Spike. These gates
+exposed six Rocket and BOOM behaviours that differ from Spike without being bugs (Sec.~\ref{sec:sound}).
+
+%% =====================================================================
+\section{What the Benchmark Can Measure}\label{sec:audit}
+%% =====================================================================
+\paragraph*{First-match tables} A \code{\$pmux} selects the input of the first matching table entry when entries overlap (Verilog
+\code{casez}, and every simulator), but Yosys' SAT encoding reads overlapping entries last-match. A broken conditional that rewrites an
+entry shadowed by an earlier one therefore differs from the original only in the SAT model, never in simulation. We add an activation
+monitor to the mutated module, lower each \code{\$pmux} first-match as the simulator does, and ask Yosys \code{sat} whether any state
+and input of the module, one cycle from a free state, activate the mutation. This check is unbounded in the sense that matters:
+\emph{impossible} means no program can ever activate the bug.
+
+\paragraph*{Result} \BmcPubImp{} of the 30 published broken conditionals are impossible (\BmcPubImpRocket{} on Rocket,
+\BmcPubImpBoom{} on BOOM). For 12 of them the changed entry selects exactly as the original for every select value under
+first-match; the thirteenth (a 31-bit select) is resolved by SAT. Conversely, two Rocket conditionals differ only under first-match.
+No fuzzer has a detection of an impossible bug. Sanity: every conditional any program kills is possible, and every published
+conditional any program activates is possible. Among factory mutants, a module-level equivalence proof (again first-match) shows
+\EqProven{} of \EqUnkilled{} unkilled mutants equivalent, and \BmcNeverImp{} of the \BmcNever{} never-activated conditionals are
+impossible (\BmcNeverImpRocket{} Rocket, \BmcNeverImpBoom{} BOOM).
+
+\paragraph*{Consequence} The published scores of all fuzzers sit on effective denominators of 23 Rocket and 24 BOOM bugs (all 30
+mix-ups are activatable; \BmcPubPossRocket{} and \BmcPubPossBoom{} conditionals). Reported as fractions of 30, broken conditionals look
+far harder than they are: of the \BmcPubPossRocket+\BmcPubPossBoom{} activatable ones, published fuzzers detect
+\BmcPubPossDetRocket{} and \BmcPubPossDetBoom.
+
+%% =====================================================================
+\section{Diagnosing a Miss}\label{sec:diag}
+%% =====================================================================
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm]
+\node[ana,text width=1.6cm] (s0) at (0,0) {unkilled\\mutant};
+\node[ana,text width=1.7cm] (s1) at (2.2,0) {activated?\\(monitor)};
+\node[ana,text width=1.7cm] (s2) at (4.4,0) {propagated?\\(module outputs)};
+\node[ana,text width=1.5cm] (s3) at (6.6,0) {timing\\differs?};
+\node[gen,text width=1.7cm] (r1) at (2.2,-1.5) {SAT: impossible,\\or a trace $\Rightarrow$ setup};
+\node[gen,text width=1.7cm] (r2) at (4.4,-1.5) {netlist diff $\Rightarrow$\\instruction kinds};
+\node[gen,text width=1.5cm] (r3) at (6.6,-1.5) {timing-only\\or masked};
+\draw[arr] (s0)--(s1); \draw[arr] (s1)--node[above,font=\tiny]{yes}(s2); \draw[arr] (s2)--node[above,font=\tiny]{yes}(s3);
+\draw[arr] (s1)--node[left,font=\tiny]{no}(r1); \draw[arr] (s2)--node[left,font=\tiny]{no}(r2); \draw[arr] (s3)--(r3);
+\end{tikzpicture}
+\caption{The diagnosis of an unkilled mutant and the response each outcome calls for.}\label{fig:diag}
+\end{figure}
+
+Figure~\ref{fig:diag} shows the procedure. \emph{Activation and propagation monitors} are added to the mutated module before it is
+built: one compares the mutated signal with the original expression, the other every output of the module with the output of an
+unmutated copy fed the same inputs; both are exact up to their first report, since until then the mutant computes what the bug-free
+core does. Over the 360 programs that produced the kill labels, \ActCondNeverPct\% of the unkilled conditionals are never activated,
+while \ActMixStuckPct\% of the unkilled mix-ups are activated and then stay in the module or are masked. The two classes need
+different responses.
+
+\paragraph*{Never activated} For each possible but never-activated conditional, bounded model checking from reset (20 and 60 cycles,
+free inputs) gives a trace. The traces of Rocket's CSR file write \code{mepc}/\code{sepc} from trap entries, arm breakpoints, toggle
+interrupt enables and inhibit counters: machine state that random programs rarely build.
+
+\paragraph*{Activated, not killed} Here the netlist change itself is informative. Each published or factory mix-up replaces one
+signal by another, and its name and module say which instruction would expose it: a decode bit for \code{fence.i}, the illegal-opcode
+constant of a reserved compressed encoding, the \code{is_amo} bit of an arbiter, the leading-zero count of the divider's early out.
+
+\paragraph*{Timing oracle} An activated mutant that leaves every architectural value intact may still change when the program
+finishes. Against the bug-free RTL, which an injected-bug benchmark always has and a regression flow has as the previous revision,
+this is observable. Each program reads \code{mcycle} and \code{minstret} into two registers before the final dump; the expected dump
+is the bug-free core's own (run twice, deterministic) and its remaining registers must equal Spike's. A mutant that differs only in the
+cycle count is \emph{timing-only}: invisible to any ISA-model oracle by construction.
+
+%% =====================================================================
+\section{Stimulus From the Diagnosis}\label{sec:remedies}
+%% =====================================================================
+Each remedy is a generator profile: blocks drawn into random programs, validated on Spike and every bug-free core before any bug is
+fuzzed (0 false alarms in 600 programs per core for each profile).
+
+\paragraph*{Setup sequences} From the model-checking traces: S/U-mode round trips with exception delegation and an S-mode handler, a
+supervisor software interrupt, counters under \code{mcountinhibit}, U/S load and store breakpoints, FP loads and stores, fences and
+CSR probes. Building them exposed six core/Spike differences, each avoided by construction (Sec.~\ref{sec:sound}).
+
+\paragraph*{Predicates over nondeterministic values} Running counters differ from Spike's by design, so a generator must not compare
+them; yet a broken counter is a bug. The \emph{tick} blocks read a counter twice around a dependent chain of $n$ instructions and keep
+only a predicate, e.g.\ $0 < \Delta < n/2$ false, as a register value. On BOOM this detects conditional~8, which no fuzzer detects.
+
+\paragraph*{Instruction kinds named by netlist diffs} Three published mix-ups were activated by every program and killed by none.
+Their diffs name what they need. Rocket mix-up~14 replaces the \code{fence.i} decode bit where it drives the pipeline flush (the
+instruction-cache flush is intact), so only an instruction already fetched behind the \code{fence.i} and rewritten by a store shows
+it: a self-modifying block patches the slot right behind a \code{fence.i}. Rocket mix-up~11 stops \code{c.lwsp}/\code{c.ldsp} with
+\code{rd = x0} from trapping: reserved compressed encodings, each padded with the \code{c.nop} the trap handler skips. BOOM mix-up~12
+swaps an arbiter's \code{is_amo} bit: atomics, as AMOs and LR/SC loops. An SC may fail spuriously, so the loop retries and recomputes
+the stored value from the fresh LR result; a first version that kept one SC result raised one false alarm in 300 programs.
+
+\paragraph*{Operand sweeps} 29 of 31 unkilled Rocket divider mix-ups sit in the leading-zero counts of the early out, which skips
+iterations at the first step. Uniform 64-bit operands keep both leading ones near bit 63; random-width operands kill only 4 of the 31,
+while a sweep over every pair of leading-one positions (15,360 divisions in 120 programs) kills 15.
+
+%% =====================================================================
+\section{Evaluation}\label{sec:eval}
+%% =====================================================================
+\paragraph*{Setup} Rocket and BOOM bugs from EnCorpus in Cascade's SoC under Verilator, Spike as the ISA model, five seeds per
+campaign configuration and 360-program pools for the remedy profiles; every count is replay-confirmed. Published results are
+Encarsia's Tables~8--10 (24\,h per bug).
+
+\subsection{The 60 published bugs}\label{sec:sixty}
+\begin{table}[t]
+\centering\scriptsize\setlength{\tabcolsep}{2pt}
+\caption{All 60 published Encarsia bugs (M: signal mix-up, C: broken conditional). DF/PF/CA: DifuzzRTL, ProcessorFuzz, Cascade
+(Encarsia, 24\,h per bug). \sys: the first configuration that detects the bug, replay-confirmed (+$n$: $n$ more do; pools: gated
+360-program pools); n.a.: never activatable in simulation (Sec.~\ref{sec:audit}). Not detected: \AccMissNotes.}\label{tab:acc}
+\gen{tab_accounting.tex}
+\end{table}
+Table~\ref{tab:acc} accounts for every bug. Of the \AccActivatable{} activatable ones, \sys{} detects
+\AccRocketOurs{} Rocket and \AccBoomOurs{} BOOM bugs; DifuzzRTL detects \AccRocketDifuzzRTL{} and \AccBoomDifuzzRTL, ProcessorFuzz
+\AccRocketProcessorFuzz{} and \AccBoomProcessorFuzz, Cascade \AccRocketCascade{} and \AccBoomCascade. \AccBeyond{} bugs are
+detected by no published fuzzer (Rocket \AccRocketBeyondList; BOOM \AccBoomBeyondList). Most of the Rocket ones need compressed
+code, exceptions or machine-mode CSRs, which the hand-designed extension adds; Rocket M11 and M14 and BOOM M12 need the instruction
+kinds named by netlist diffs, Rocket C4 the setup sequences, BOOM C8 a counter predicate, BOOM C4 an LLM-written template, and BOOM M3
+the gate mode that keeps BOOM's floating-point division (which differs from Spike) and re-checks every mismatch on the bug-free core. The remaining three are diagnosed (Table~\ref{tab:acc}): each is activated, reaches its module's outputs in a few
+programs, and is masked before any architectural or timing effect. Rocket C13 changes the expansion of a compressed HINT, whose write
+to \code{x0} the register file discards; BOOM M13 clears an issue slot's \code{bypassable} bit, which our earlier reading of the
+RTL took for a timing change, but the cycle count never differs; BOOM C5 resets an idle branch-queue pointer and is activated by only
+4 of 356 programs. We do not claim them equivalent: the evidence is 356--360 programs, not a proof.
+
+\subsection{Held-out mutants}\label{sec:heldout}
+A remedy written for a published bug could fit that bug alone. On the injector's own mutants, which none of the remedies was written
+for, the setup pool kills \SetupDevRocketSetup{} of \SetupDevRocketMutants{} held-out Rocket development mutants against
+\SetupDevRocketGen{} for the generator pool ($\SetupDevRocketDelta$ [$\SetupDevRocketLo$, $\SetupDevRocketHi$]); rare instruction
+kinds kill 6 of 56 activated-and-propagating unkilled Rocket and 3 of 62 BOOM factory mix-ups, four of them only through the new
+kinds; the divider sweep kills 15 of 31.
+
+\subsection{Can a language model read the diff for us?}\label{sec:llmdiff}
+The instruction kinds above were read from the diffs by hand. To test whether that step can be automated, we gave a language model
+(\code{gemini-3.5-flash-lite}) the diff of 24 seeded-random activated, unkilled, non-divider Rocket factory mix-ups: the replaced
+signal, its replacement and the generated-Verilog lines that use it. We asked for an instruction template that exposes each one,
+validated each template like any other profile, and gave rejected ones a second round with the reasons (35 requests). 17 templates
+passed validation; their 680 programs kill none of the 17. The diffs were not empty of signal: the timing oracle's programs
+(Sec.~\ref{sec:timing}) kill two of the 24 architecturally, a breakpoint-unit mix-up and \code{csr\_wen} stuck at~1, and the LLM's
+templates found neither. The model names the right unit but not the setup that reaches it: four of its seven breakpoint templates
+never arm a trigger, and the other three leave the machine-mode enable bit of \code{tdata1} clear or random. The diff says
+\emph{where}; the setup comes from the specification, which is what the hand-written setup sequences encode.
+
+\subsection{Timing-only mutants}\label{sec:timing}
+We ran the timing oracle on the \TimRocketMutants{} Rocket factory mix-ups that the earlier pools activate but no program
+kills (after the remedies of Sec.~\ref{sec:remedies}), with \TimRocketPrograms{} programs each (40 from the rare pool, 40 from the
+divider sweep). \TimRocketTiming{} are timing-only: every architectural value and the retired-instruction count match the bug-free
+core on every program, but the cycle count at the final dump differs. \TimRocketMulDivTiming{} of them are divider mix-ups that survived the
+leading-one sweep, so the sweep's 16 survivors are, with two exceptions, early-out changes that make a division slower but not wrong.
+\TimRocketArch{} more are killed architecturally by these programs (the rare pool had been run only on mix-ups whose effect reaches their module's outputs, and six of these seven never do under the earlier pools), and
+\TimRocketNone{} show neither difference on the \TimRocketVisiblePrograms{} programs that leave the cycle counter running (the others inhibit or write it), and none of these is proven equivalent at module level, so they remain open. Of a sample of \TimRocketNever{} mix-ups that the earlier pools never activated,
+\TimRocketNeverArch{} are killed architecturally by the same programs and \TimRocketNeverTiming{} are timing-only. No ISA-model oracle can detect a timing-only mutant; against the previous revision of a
+design, a regression flow can, and these mutants are exactly the performance bugs that such a flow exists to catch. For a
+benchmark, they belong outside the denominator of a functional fuzzer and inside that of a performance check.
+The three published misses (Sec.~\ref{sec:sixty}) are not timing-only: over 356--360 programs each, none differs in timing either.
+
+\subsection{Soundness}\label{sec:sound}
+Calibration and replay exposed Rocket and BOOM behaviours that differ from Spike: no Zicntr counters in Spike's rv64gc, a read-only
+zero \code{mcountinhibit}, Spike's Sdtrig re-entrancy rule, byte-wise trigger matching, \code{medeleg} bit~0, BOOM's data breakpoints
+that never fire, and BOOM floating-point division and CSR behaviours; a fuzzer without these gates reports them as bugs.
+
+%% =====================================================================
+\section{Discussion}\label{sec:disc}
+%% =====================================================================
+\paragraph*{Recommendations for injected-bug benchmarks} Ship every bug with (i) an activatability verdict under simulation
+semantics, (ii) an equivalence verdict, and (iii) whether its effect is architectural or timing-only; report scores on the
+activatable, architecturally visible subset.
+
+\paragraph*{Threats} The remedies were written after the diagnosis of misses on this benchmark, so their published-bug counts are not
+blind; the held-out mutants (Sec.~\ref{sec:heldout}) are the evidence that they generalise. Budgets are smaller than the published
+24\,h, which favours the published fuzzers. Timing-only verdicts are measured on finite programs, not proven.
+
+%% =====================================================================
+\section{Related Work}\label{sec:rw}
+%% =====================================================================
+Coverage-guided processor fuzzers~\cite{rfuzz,difuzzrtl,processorfuzz,thehuzz} and Cascade~\cite{cascade} report detections; BMCFuzz~\cite{bmcfuzz}
+combines bounded model checking with fuzzing to reach coverage points, where we use model checking to explain misses and to rule bugs
+out. Learned and LLM-driven generators~\cite{chatfuzz,genhuzz,goldenfuzz,chipfuzzer} optimise coverage and report counts.
+\emph{Mutation analysis} states that a test kills a mutant only if it reaches the mutated location, infects the state and propagates
+the infection to an observed output~\cite{pie,demillo}, and has long struggled with equivalent mutants, which no test can
+kill~\cite{eqmut}. Our monitors measure exactly these conditions per injected bug, our any-state check is a sufficient test for
+non-reachability, and the timing oracle separates a fourth case that software mutation analysis rarely meets: a mutant whose only
+observable effect is when, not what. Hardware mutation analysis for verification quality~\cite{certitude} has the same blind spot for
+timing-only mutants when the checker is an ISA model.
+
+%% =====================================================================
+\section{Conclusion}
+%% =====================================================================
+Asking why each bug is missed turns a benchmark score into an account: which bugs no program can reach, which need state, which need
+instructions no generator emits, and which change only timing. Built from that account, a simple random generator with a handful of
+validated extensions detects \AccOurs{} of the \AccActivatable{} activatable Encarsia bugs.
+
+\begin{thebibliography}{99}\footnotesize\setlength{\itemsep}{0pt}
+\bibitem{encarsia} M.~B\"olcskei, F.~Solt, K.~Ceesay-Seitz, K.~Razavi, ``Encarsia: Evaluating CPU fuzzers via automatic bug injection,'' in \emph{USENIX Security}, 2025.
+\bibitem{cascade} F.~Solt, K.~Ceesay-Seitz, K.~Razavi, ``Cascade: CPU fuzzing via intricate program generation,'' in \emph{USENIX Security}, 2024.
+\bibitem{difuzzrtl} J.~Hur \emph{et al.}, ``DifuzzRTL: Differential fuzz testing to find CPU bugs,'' in \emph{IEEE S\&P}, 2021.
+\bibitem{processorfuzz} S.~Canakci \emph{et al.}, ``ProcessorFuzz: Processor fuzzing with control and status registers guidance,'' in \emph{IEEE HOST}, 2023.
+\bibitem{thehuzz} R.~Kande \emph{et al.}, ``TheHuzz: Instruction fuzzing of processors using golden-reference models for finding software-exploitable vulnerabilities,'' in \emph{USENIX Security}, 2022.
+\bibitem{rfuzz} K.~Laeufer \emph{et al.}, ``RFUZZ: Coverage-directed fuzz testing of RTL on FPGAs,'' in \emph{ICCAD}, 2018.
+\bibitem{bmcfuzz} ``BMCFuzz: Hybrid verification of processors by synergistic integration of bound model checking and fuzzing,'' IEEE, 2025.
+\bibitem{chipfuzzer} K.~Wang \emph{et al.}, ``When fuzzing meets understanding: LLM-driven semantic test generation for RTL verification,'' arXiv:2607.10340, 2026.
+\bibitem{chatfuzz} M.~Rostami, M.~Chilese, S.~Zeitouni, R.~Kande, J.~Rajendran, A.-R.~Sadeghi, ``Beyond random inputs: A novel ML-based hardware fuzzing,'' in \emph{DATE}, 2024.
+\bibitem{genhuzz} L.~Wu, M.~Rostami, H.~Li, J.~Rajendran, A.-R.~Sadeghi, ``GenHuzz: An efficient generative hardware fuzzer,'' in \emph{USENIX Security}, 2025.
+\bibitem{goldenfuzz} L.~Wu, M.~Rostami, H.~Li, N.~Singh, A.-R.~Sadeghi, ``GoldenFuzz: Generative golden reference hardware fuzzing,'' in \emph{NDSS}, 2026.
+\bibitem{pie} J.~M.~Voas, ``PIE: A dynamic failure-based technique,'' \emph{IEEE Trans.\ Software Engineering}, 18(8), 1992.
+\bibitem{demillo} R.~A.~DeMillo, A.~J.~Offutt, ``Constraint-based automatic test data generation,'' \emph{IEEE Trans.\ Software Engineering}, 17(9), 1991.
+\bibitem{eqmut} L.~Madeyski, W.~Orzeszyna, R.~Torkar, M.~J\'{o}zala, ``Overcoming the equivalent mutant problem: A systematic literature review and a comparative experiment of second order mutation,'' \emph{IEEE Trans.\ Software Engineering}, 40(1), 2014.
+\bibitem{certitude} M.~Hampton, S.~Petithomme, ``Leveraging a commercial mutation analysis tool for research,'' in \emph{TAIC PART-MUTATION}, 2007.
+\end{thebibliography}
+
+\end{document}
