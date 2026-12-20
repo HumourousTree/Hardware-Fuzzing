@@ -163,7 +163,7 @@ far harder than they are: of the \BmcPubPossRocket+\BmcPubPossBoom{} activatable
 
 Figure~\ref{fig:diag} shows the procedure. \emph{Activation and propagation monitors} are added to the mutated module before it is
 built: one compares the mutated signal with the original expression, the other every output of the module with the output of an
-unmutated copy fed the same inputs; both are exact up to their first report, since until then the mutant computes what the bug-free
+unmutated copy fed the same inputs (a mutated top-level module is renamed and wrapped together with its copy); both are exact up to their first report, since until then the mutant computes what the bug-free
 core does. Over the 360 programs that produced the kill labels, \ActCondNeverPct\% of the unkilled conditionals are never activated,
 while \ActMixStuckPct\% of the unkilled mix-ups are activated and then stay in the module or are masked. The two classes need
 different responses.
@@ -262,9 +262,9 @@ leading-one sweep, so the sweep's 16 survivors are, with two exceptions, early-o
 \TimRocketArch{} more are killed architecturally by these programs (the rare pool had been run only on mix-ups recorded as reaching their module's outputs), and
 \TimRocketNone{} show neither difference on the \TimRocketVisiblePrograms{} programs that leave the cycle counter running (the
 others inhibit or write it). The monitors say where their effect stops: in \TimRocketNoneInModule{} it never leaves the mutated
-module, \TimRocketNonePropagated{} reach the module's outputs and are masked downstream, and \TimRocketNoneUnmeasured{} sit in the
-top-level module, where propagation is not measured. None of the \TimRocketNone{} is proven equivalent at module level. Wherever
-propagation is measured, no kill occurs without it, as the monitors require. Of a sample of \TimRocketNever{} mix-ups that the earlier pools never activated,
+module, and \TimRocketNonePropagated{} reach the module's outputs and are masked downstream. None of the \TimRocketNone{} is proven
+equivalent at module level. Over all \TimRocketMutants{}$\times$\TimRocketPrograms{} runs no kill occurs without propagation, as the
+monitors require. Of a sample of \TimRocketNever{} mix-ups that the earlier pools never activated,
 \TimRocketNeverArch{} are killed architecturally by the same programs and \TimRocketNeverTiming{} are timing-only. No ISA-model oracle can detect a timing-only mutant; against the previous revision of a
 design, a regression flow can, and these mutants are exactly the performance bugs that such a flow exists to catch. For a
 benchmark, they belong outside the denominator of a functional fuzzer and inside that of a performance check.
