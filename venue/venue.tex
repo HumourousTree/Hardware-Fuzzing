@@ -177,7 +177,7 @@ signal by another, and its name and module say which instruction would expose it
 constant of a reserved compressed encoding, the \code{is_amo} bit of an arbiter, the leading-zero count of the divider's early out.
 The name can mislead, though: it names the two signals that were swapped, not the state the swap reaches. Following the buggy wire's
 forward cone inside its module to the first register, output port or submodule input names that state (its \emph{sink});
-Sec.~\ref{sec:sink} shows the difference.
+a companion study shows the difference~\cite{sinkpaper}.
 
 \paragraph*{Timing oracle} An activated mutant that leaves every architectural value intact may still change when the program
 finishes. Against the bug-free RTL, which an injected-bug benchmark always has and a regression flow has as the previous revision,
@@ -245,61 +245,13 @@ for, the setup pool kills \SetupDevRocketSetup{} of \SetupDevRocketMutants{} hel
 kinds kill 6 of 56 activated-and-propagating unkilled Rocket and 3 of 62 BOOM factory mix-ups, four of them only through the new
 kinds; the divider sweep kills 15 of 31.
 
-\subsection{Can a language model read the diff for us?}\label{sec:llmdiff}
-The instruction kinds above were read from the diffs by hand. To test whether that step can be automated, we gave a language model
-(\code{gemini-3.5-flash-lite}) the diff of 24 seeded-random activated, unkilled, non-divider Rocket factory mix-ups: the replaced
-signal, its replacement and the generated-Verilog lines that use it. We asked for an instruction template that exposes each one,
-validated each template like any other profile, and gave rejected ones a second round with the reasons (35 requests). 17 templates
-passed validation; their 680 programs kill none of the 17. The diffs were not empty of signal: the timing oracle's programs
-(Sec.~\ref{sec:timing}) kill two of the 24 architecturally, a breakpoint-unit mix-up and \code{csr\_wen} stuck at~1, and the LLM's
-templates found neither. The model names the right unit but not the setup that reaches it: four of its seven breakpoint templates
-never arm a trigger, and the other three leave the machine-mode enable bit of \code{tdata1} clear or random. The diff says
-\emph{where}; the setup comes from the specification, which is what the hand-written setup sequences encode.
-
-\subsection{Diagnosis by sink, then stimulus}\label{sec:sink}
-Of the 134 Rocket survivors of Sec.~\ref{sec:timing}, a search of the names for PMP finds 6; their sinks put 13 in PMP state. Mutant
-502, for instance, is named after a breakpoint bit, which now drives the write enable of \code{pmpaddr4}; 543 sets entry~5's W bit
-from a CSR-decode term. Our \emph{pmp} profile arms only entry~0 and never reads a PMP register back, so we wrote two profiles from
-the sinks alone. \emph{pmpx} arms the fault region on any entry 0--6, keeps the catch-all on entry~7 and reads \code{pmpcfg0} back
-after writing~0. \emph{pmpl} adds a machine-mode lock at the end of the program and, in half its readbacks, writes a random legal
-value instead of 0. No program was dropped as a reference disagreement. Seven survivors that no earlier pool killed now die, and each
-dies only on programs that arm, lock or write the entry field its sink names. 502 dies on all 11 programs that arm entry~4, 486 (entry~7's lock bit
-cannot be set) on all 15 that lock entry~7, and 543 on all 15 that write W${}=1$ into entry~5. With the same seeds and the same trap
-harness, \emph{pmp} kills none of five of them (446, 502, 533, 539, 893) in 240 programs. On 80 fresh programs over all 134
-survivors, the final \emph{pmpl} kills six of the seven, the four already killed architecturally, and three that are effects of the
-trap harness (two of them the same instruction-buffer cell), and nothing else. Of the remaining six, two
-propagate and are masked downstream, one changes only a reset value, two are wide decode changes and one was already
-killed architecturally. The method is not specific to PMP. The sinks of the remaining CSR-file survivors include three mstatus
-fields that no profile sets: TVM, SUM and MXR, which matter only to S-mode. A block that sets them in machine mode around random CSR
-writes and reads them back kills two of them, TVM (472, on 11 of 80 programs) and SUM (554, on 4), each only on programs that set
-that field. Nine survivors in all fall to profiles written from their sinks.
-
-\subsection{Timing-only mutants}\label{sec:timing}
-We ran the timing oracle on the \TimRocketMutants{} Rocket factory mix-ups that the earlier pools activate but no program
-kills (after the remedies of Sec.~\ref{sec:remedies}), with \TimRocketPrograms{} programs each (40 from the rare pool, 40 from the
-divider sweep). \TimRocketTiming{} are timing-only: every architectural value and the retired-instruction count match the bug-free
-core on every program, but the cycle count at the final dump differs. \TimRocketMulDivTiming{} of them are divider mix-ups that survived the
-leading-one sweep, so the sweep's 16 survivors are, with two exceptions, early-out changes that make a division slower but not wrong.
-\TimRocketArch{} more are killed architecturally by these programs (the rare pool had been run only on mix-ups recorded as reaching their module's outputs), and
-\TimRocketNone{} show neither difference on the \TimRocketVisiblePrograms{} programs that leave the cycle counter running (the
-others inhibit or write it). The monitors say where their effect stops: in \TimRocketNoneInModule{} it never leaves the mutated
-module, and \TimRocketNonePropagated{} reach the module's outputs and are masked downstream. None of the \TimRocketNone{} is proven
-equivalent at module level. Over all \TimRocketMutants{}$\times$\TimRocketPrograms{} runs no kill occurs without propagation, as the
-monitors require. Of a sample of \TimRocketNever{} mix-ups that the earlier pools never activated,
-\TimRocketNeverArch{} are killed architecturally by the same programs and \TimRocketNeverTiming{} are timing-only. No ISA-model oracle can detect a timing-only mutant; against the previous revision of a
-design, a regression flow can, and these mutants are exactly the performance bugs that such a flow exists to catch. For a
-benchmark, they belong outside the denominator of a functional fuzzer and inside that of a performance check.
-On BOOM the picture is different. Of the \TimBoomMutants{} activated, unkilled factory mix-ups (\TimBoomPrograms{} rare-pool programs,
-\TimBoomVisiblePrograms{} with a running cycle counter), \TimBoomTiming{} is timing-only, \TimBoomArch{} hangs, and
-\TimBoomNone{} show no difference. Half of them sit in floating-point units, and the FP boundary-value profile kills none of the 18
-it was tried on: on BOOM the survivors are a stimulus problem, not an oracle one. The monitors agree: \TimBoomNoneInModule{} never
-leave their module, \TimBoomNonePropagated{} are masked downstream and \TimBoomNoneNotActivated{} are not activated by these
-programs (\TimBoomNoneUnmeasured{} sit in the ROB's debug instruction memory, which only the commit trace reads), and again no kill
-occurs without propagation. The one mutant left, besides the timing-only one, the hang and those with no difference, belongs to a class of its own:
-it makes the reorder buffer miscount retired instructions, so \code{minstret} differs on 38 of 40 programs while every register and
-the cycle count match the bug-free core. A functional bug in an architectural counter, it is invisible to any oracle that leaves running
-counters out of the comparison against an ISA model, as all the fuzzers here do. Against the bug-free RTL it is plain.
-The three published misses (Sec.~\ref{sec:sixty}) are not timing-only: over 356--360 programs each, none differs in timing either.
+\subsection{What the diagnosis leaves for companion studies}\label{sec:companion}
+Two parts of the diagnosis grew into separate studies. Reading a mutant's \emph{sink} (the first register, output or submodule
+input its forward cone reaches) instead of its name gives stimulus for factory survivors that this paper's remedies leave alive, and
+a language model given the same diffs does not~\cite{sinkpaper}. The timing oracle, applied to all surviving factory mix-ups, finds
+that a fifth of Rocket's are timing-only and that BOOM has a counter-only one~\cite{timingpaper}. Here we use the timing oracle only
+to show that the three published misses (Sec.~\ref{sec:sixty}) are not timing-only: over 356--360 programs each, none differs in
+timing either.
 
 \subsection{Soundness}\label{sec:sound}
 Calibration and replay exposed Rocket and BOOM behaviours that differ from Spike: no Zicntr counters in Spike's rv64gc, a read-only
@@ -352,6 +304,8 @@ validated extensions detects \AccOurs{} of the \AccActivatable{} activatable Enc
 \bibitem{pie} J.~M.~Voas, ``PIE: A dynamic failure-based technique,'' \emph{IEEE Trans.\ Software Engineering}, 18(8), 1992.
 \bibitem{demillo} R.~A.~DeMillo, A.~J.~Offutt, ``Constraint-based automatic test data generation,'' \emph{IEEE Trans.\ Software Engineering}, 17(9), 1991.
 \bibitem{eqmut} L.~Madeyski, W.~Orzeszyna, R.~Torkar, M.~J\'{o}zala, ``Overcoming the equivalent mutant problem: A systematic literature review and a comparative experiment of second order mutation,'' \emph{IEEE Trans.\ Software Engineering}, 40(1), 2014.
+\bibitem{sinkpaper} S.~S.~Dalvi, ``Read the sink, not the name: Netlist-guided stimulus for the mutants CPU fuzzers leave alive,'' companion paper (in preparation).
+\bibitem{timingpaper} S.~S.~Dalvi, ``What an ISA oracle cannot see: Timing-only and counter-only bugs among the mutants CPU fuzzers leave alive,'' companion paper (in preparation).
 \bibitem{certitude} M.~Hampton, S.~Petithomme, ``Leveraging a commercial mutation analysis tool for research,'' in \emph{TAIC PART-MUTATION}, 2007.
 \end{thebibliography}
 

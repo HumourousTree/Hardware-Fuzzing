@@ -1,0 +1,203 @@
+\documentclass[conference,10pt]{IEEEtran}
+% Companion paper B (working draft): diagnosis by sink and the stimulus it yields. Shares venue/generated/ with venue.tex
+% (paper A) and timing.tex (paper C). Not built by the preprint workflow. Numbers: results/v0.9/pmpx/SUMMARY.md,
+% results/v0.9/fcvx/SUMMARY.md and results/v0.9/diag_llm of the code repository.
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{microtype}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\sys}{BenchFuzz}
+
+\begin{document}
+
+\title{Read the Sink, Not the Name: Netlist-Guided Stimulus\\ for the Mutants CPU Fuzzers Leave Alive}
+
+\author{\IEEEauthorblockN{Subodh Satish Dalvi}
+\IEEEauthorblockA{School of Electrical and Computer Engineering, The University of Sydney\\
+Working draft --- December 2026}}
+
+\maketitle
+
+\begin{abstract}
+When a CPU fuzzer leaves an injected bug alive although its programs activate it, the netlist change is the obvious clue: a mutant
+named after a PMP bit calls for PMP programs. We show that the name misleads and that a cheap structural query does not. Following the
+mutated wire's forward cone inside its module to the first register, output port or submodule input gives the mutant's \emph{sink}:
+the state the change can reach. On 134 Rocket mix-ups that survive a strong random-program campaign, a search of the names finds 6
+that concern physical memory protection; their sinks put 13 in PMP state. Generators written from the sinks alone, which arm any
+PMP entry, read configurations back and lock entries, kill seven survivors that no earlier program killed, each only on the programs
+that touch the entry field its sink names, while the old PMP generator kills none of five of them in 240 programs. From the same
+list, a block for three mstatus fields that no generator set kills two more. On BOOM, the sinks of the largest group of survivors are
+the floating-point exception flags, which are sticky: a block that clears the flags, converts one edge-case operand and reads the
+flags at once kills 6 of 34 floating-point survivors, where the existing boundary-value generator kills none on the same seed. The
+sink names both the state to drive and the point at which to observe it. A language model given the same netlist diffs wrote 17 valid
+templates and killed none.
+\end{abstract}
+
+\begin{IEEEkeywords}
+CPU fuzzing, mutation analysis, netlist analysis, test generation, RISC-V, physical memory protection, floating point
+\end{IEEEkeywords}
+
+\section{Introduction}
+Injected-bug benchmarks~\cite{encarsia} made CPU fuzzers~\cite{difuzzrtl,processorfuzz,thehuzz,cascade} comparable, and they leave a
+residue: mutants that the fuzzer's programs activate but never kill. Mutation analysis says why a reached mutant survives: its
+infection does not propagate to an observed output~\cite{pie,demillo}. The question for a test author is what to change. The
+mutant's description is the first place to look. Encarsia's signal mix-ups replace the driver of one cell input with another signal
+of the same module, and the injector names both signals.
+
+That name describes the \emph{cause}, not the \emph{effect}. A mix-up named after a breakpoint bit may drive the write enable of a PMP
+address register; one named after a CSR-decode term may set a PMP permission bit. What the test author needs is the state the change
+can reach, and that is a forward-cone query on the netlist.
+
+\paragraph*{Contributions}
+\begin{itemize}
+\item \emph{Diagnosis by sink}: a forward-cone query from the mutated wire to the first register, output port or submodule input, run
+      on every surviving mutant in seconds (Sec.~\ref{sec:sink}).
+\item \emph{Stimulus written from sinks}, validated on the bug-free cores and Spike with no dropped program: PMP generators that arm,
+      read back and lock any entry (Rocket), a block for three mstatus fields no generator set (Rocket), and flag-isolated
+      floating-point conversions (BOOM) (Sec.~\ref{sec:gen}).
+\item \emph{Evidence that the kills follow the diagnosis}: each killed mutant dies only on programs that touch its sink, same-seed
+      controls with the previous generators kill none of them, and a run over all 134 Rocket survivors kills nothing unexplained
+      (Sec.~\ref{sec:eval}).
+\item \emph{A negative baseline}: a language model given the same diffs names the right unit but not the setup that reaches the sink
+      (Sec.~\ref{sec:llm}).
+\end{itemize}
+
+\section{Setting}\label{sec:setting}
+We use Encarsia's injector on Rocket and BOOM in Cascade's SoC under Verilator, with Spike as the reference. \sys{}, the
+random-program fuzzer used throughout, adds hand-designed setup sequences (privilege round trips, traps, breakpoints, counters, a PMP
+fault region on entry~0), rare instruction kinds and operand sweeps. Every pool program must agree with Spike on the bug-free core,
+and every kill is a difference from the mutant's own bug-free netlist. The targets are the factory mix-ups that 360-program pools of
+every profile never kill although most are activated: 134 on Rocket and 133 on BOOM. Activation and propagation monitors (a comparator on the
+mutated signal and on every output of the mutated module against an unmutated copy) show that most of them are activated on every
+program; a companion study shows that a fifth of the Rocket ones change only timing~\cite{timingpaper}.
+
+\section{Diagnosis by Sink}\label{sec:sink}
+In the mutant's RTLIL netlist the injector marks the buggy wire. We build the module's signal graph: each internal cell connects its
+inputs to its outputs, a submodule instance's input ports are sinks named \code{instance.port}, and plain connections connect their
+right-hand side to the left. A breadth-first search from the buggy wire stops at flip-flop inputs (and the input of a process
+register), at output ports and at submodule inputs; these are the sinks. A buggy wire that is itself an output is its own sink. The
+query takes seconds for all mutants of a core.
+
+\begin{table}[t]
+\centering\scriptsize\setlength{\tabcolsep}{2pt}
+\caption{Rocket survivors whose sink is PMP state. A name search for PMP finds 446, 466, 486, 893, 895 and 900.}\label{tab:pmp}
+\begin{tabular}{lll}
+\toprule
+mutant & named after (old $\to$ new source) & sink: effect\\
+\midrule
+446 & \code{io_pmp_2_cfg_x} & output: entry~2's X bit\\
+486 & \code{reg_pmp_7_cfg_l} $\to$ 1 & entry~7's L bit can never be set\\
+502 & \code{csr_wen} $\to$ breakpoint bit & \code{pmpaddr4}: writes lost\\
+520 & 0 $\to$ \code{wdata[0]} & entry~0's L resets from the write bus\\
+533 & CSR decode term $\to$ constant & 108 sinks incl.\ \code{pmpaddr3}\\
+539 & \code{csr_wen} $\to$ decode term & entry~7's R write enable\\
+543 & \code{wdata[41]} $\to$ decode term & entry~5's W bit\\
+893, 895, 900 & \code{io_ptw_pmp_*} & page-table walker's copy\\
+466, 487, 495 & decode/address & many sinks incl.\ PMP\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:pmp} shows the PMP group on Rocket. Five of the thirteen (502, 520, 533, 539, 543) carry no PMP name at all. On BOOM
+the largest group sits in the floating-point unit: seven survivors have as their only sink the exception flags of FPToInt's 32-bit
+\code{narrow} converter, which decides the flags and the saturation of \code{fcvt.w[u]}, and six change the normalised integer in
+IntToFP. Monitors show almost all of them activated on every program and never leaving their module. The sinks say why. Random
+operands almost never sit where these changes matter (just below $2^{31}$, at a rounding tie, an integer whose set bits all lie inside
+the significand), and \code{fflags} is sticky: once an earlier instruction has set a flag, a conversion that fails to set it changes
+nothing in the final state.
+
+\section{Generators From Sinks}\label{sec:gen}
+\paragraph*{PMP (Rocket)} The existing generator arms entry~0, keeps a catch-all on entry~1 and never reads a PMP register back.
+\emph{pmpx} moves the catch-all to entry~7, arms the fault region on a random entry 0--6 and, after 30\% of the user/supervisor round
+trips, writes \code{pmpcfg0}${}=0$, reads it back and restores it (\code{pmpaddr} is never read: Rocket and Spike mask it differently).
+\emph{pmpl} adds a machine-mode lock at the end of the program (lock entry~$k$, try to clear all, read back) and in half its readbacks
+writes a random legal configuration instead of 0.
+
+\paragraph*{mstatus (Rocket)} The sinks of the remaining CSR-file survivors include TVM, SUM and MXR, which no generator set and which
+matter only to S-mode. \emph{mstx} sets a subset in machine mode, does one to three random CSR writes or reads, reads mstatus back
+masked to these bits and clears them.
+
+\paragraph*{Flag isolation (BOOM)} Each \emph{fcvx} block clears \code{fflags}, runs one conversion with a static rounding mode on an
+edge operand ($\pm(N+f)$ or $N$ moved by up to three ulps, $N$ among $2^{31}{-}1$, $2^{31}$, $2^{32}$, $2^{63}$, $2^{64}$ and $2^k$;
+integers with set bits in a window below the top bit, or a tie at 24 or 53 bits), reads \code{fflags} and stores the reading and the
+result to the dumped data region.
+
+No generator above needed a single exception to agree with Spike: no program was dropped in any pool.
+
+\section{Evaluation}\label{sec:eval}
+\paragraph*{PMP} Over 240 programs per generator (seeds 31 and 32), \emph{pmpx} kills 446 (5), 502 (11), 533 (9), 539 (2) and 893 (2);
+the old \emph{pmp} generator with the same seeds and trap harness kills none of them. The kills follow the entries: 502 dies on all 11
+programs that arm entry~4, 533 on 9 of 12 that arm entry~3, 446 only on programs that arm entry~2, 539 only on readback programs.
+\emph{pmpl} kills 486 on exactly the programs that lock entry~7 (8 of 8, then 7 of 7 on another seed) and 543 on exactly the 15 programs
+that write W${}=1$ into entry~5. Five survivors remain, each with a named reason: 466 and 895 leave the CSR file and are masked
+(an entry no access hits; a lock bit only the page-table walker reads), 520 changes only a reset value, and 487 and 495 are wide
+decode changes.
+
+\paragraph*{Specificity} On 80 fresh programs over all 134 survivors, the final \emph{pmpl} kills 13: six PMP targets, the four
+breakpoint mutants that the timing pool had already killed, and three harness effects that the old generator also shows (two of them
+the same instruction-buffer cell, whose sink is the exception bit of an instruction's second half). Nothing else.
+
+\paragraph*{mstatus} On 80 programs over the 12 CSR-file survivors, \emph{mstx} kills 472 (TVM, 11 programs) and 554 (SUM, 4),
+each only on programs that set that field, and none of the other ten.
+
+\paragraph*{Floating point (BOOM)} On the 34 floating-point survivors (80 programs each, seed 40), \emph{fcvx} kills six: 253 (9
+programs), 248 (5), 493 (2), 245, 247 and 509 (1 each). The FP boundary-value generator \emph{setupfp}, with the same setup and seed
+but no flag isolation, kills none. Of the 19 kills, 10 first show in the isolated \code{fflags} reading, 5 in the integer result of
+\code{fcvt.w[u]} (whose saturation \code{narrow}'s flags decide) and 3 in the result of an integer conversion of a small integer such as
+2048. Mutants 245 and 247 die only through the flags: both convert $2^{31}-2^{-21}$ to int32 with round-to-nearest, which rounds out
+of range, so the bug-free core reads NV and the mutants read another value. Propagation out of the module rises accordingly, e.g.\ from 5 to 33
+programs for 253.
+
+In all, 15 survivors on the two cores fall to stimulus written from their sinks.
+
+\section{Can a Language Model Read the Diff?}\label{sec:llm}
+To test whether the step from diff to stimulus can be automated, we gave \code{gemini-3.5-flash-lite} the diff of 24 seeded-random
+activated, unkilled, non-divider Rocket mix-ups: the replaced signal, its replacement and the generated-Verilog lines that use it. It
+wrote one instruction template per mutant, validated like any generator, with one repair round (35 requests). 17 templates passed;
+their 680 programs kill none of the 17. The diffs carried signal: the timing study's programs kill two of the 24. The model names the
+right unit but not the setup that reaches it: four of its seven breakpoint templates never arm a trigger, the other three leave the
+machine-mode enable of \code{tdata1} clear or random. A sink is a precise target; what the model lacked is the specification-level
+setup that drives it, which the generators above encode.
+
+\section{Discussion and Related Work}\label{sec:rw}
+\paragraph*{Why sinks work} A sink names a state element and, with it, a write path to exercise and an observation point to read. The
+PMP and mstatus results use the first; the floating-point result also needs the second, since a sticky accumulator absorbs the
+difference unless it is reset and read around the instruction under test. The same applies to any accumulating state: \code{fflags},
+\code{mip}, performance counters.
+
+\paragraph*{Limitations} The generators were written after the diagnosis and validated on the same survivors; the controls, the
+per-entry correlations and the specificity run are our evidence that the kills come from the diagnosed mechanism and not from more
+programs. Sinks are intra-module; masking downstream needs the propagation monitors.
+
+\paragraph*{Related work} Coverage-guided fuzzers~\cite{difuzzrtl,processorfuzz,thehuzz,rfuzz} steer towards coverage points;
+BMCFuzz~\cite{bmcfuzz} solves for them with bounded model checking. Mutation-based test generation solves reach, infect and propagate
+constraints~\cite{demillo}. LLM-based hardware fuzzers~\cite{chatfuzz,genhuzz,chipfuzzer} generate programs from learned or
+semantic models. We use the cheapest possible structural query, on the netlist the injector already produced, to direct
+human-written, validated stimulus at what survives.
+
+\section{Conclusion}
+The name of an injected bug tells which wires were swapped; its sink tells what to drive and where to look. Generators written from
+sinks kill fifteen survivors that a strong campaign left alive, each only on the programs that reach its sink.
+
+\begin{thebibliography}{99}\footnotesize\setlength{\itemsep}{0pt}
+\bibitem{encarsia} M.~B\"olcskei, F.~Solt, K.~Ceesay-Seitz, K.~Razavi, ``Encarsia: Evaluating CPU fuzzers via automatic bug injection,'' in \emph{USENIX Security}, 2025.
+\bibitem{cascade} F.~Solt, K.~Ceesay-Seitz, K.~Razavi, ``Cascade: CPU fuzzing via intricate program generation,'' in \emph{USENIX Security}, 2024.
+\bibitem{difuzzrtl} J.~Hur \emph{et al.}, ``DifuzzRTL: Differential fuzz testing to find CPU bugs,'' in \emph{IEEE S\&P}, 2021.
+\bibitem{processorfuzz} S.~Canakci \emph{et al.}, ``ProcessorFuzz: Processor fuzzing with control and status registers guidance,'' in \emph{IEEE HOST}, 2023.
+\bibitem{thehuzz} R.~Kande \emph{et al.}, ``TheHuzz: Instruction fuzzing of processors using golden-reference models for finding software-exploitable vulnerabilities,'' in \emph{USENIX Security}, 2022.
+\bibitem{rfuzz} K.~Laeufer \emph{et al.}, ``RFUZZ: Coverage-directed fuzz testing of RTL on FPGAs,'' in \emph{ICCAD}, 2018.
+\bibitem{bmcfuzz} ``BMCFuzz: Hybrid verification of processors by synergistic integration of bound model checking and fuzzing,'' IEEE, 2025.
+\bibitem{chatfuzz} M.~Rostami, M.~Chilese, S.~Zeitouni, R.~Kande, J.~Rajendran, A.-R.~Sadeghi, ``Beyond random inputs: A novel ML-based hardware fuzzing,'' in \emph{DATE}, 2024.
+\bibitem{genhuzz} L.~Wu, M.~Rostami, H.~Li, J.~Rajendran, A.-R.~Sadeghi, ``GenHuzz: An efficient generative hardware fuzzer,'' in \emph{USENIX Security}, 2025.
+\bibitem{chipfuzzer} K.~Wang \emph{et al.}, ``When fuzzing meets understanding: LLM-driven semantic test generation for RTL verification,'' arXiv:2607.10340, 2026.
+\bibitem{pie} J.~M.~Voas, ``PIE: A dynamic failure-based technique,'' \emph{IEEE Trans.\ Software Engineering}, 18(8), 1992.
+\bibitem{demillo} R.~A.~DeMillo, A.~J.~Offutt, ``Constraint-based automatic test data generation,'' \emph{IEEE Trans.\ Software Engineering}, 17(9), 1991.
+\bibitem{timingpaper} S.~S.~Dalvi, ``What an ISA oracle cannot see: Timing-only and counter-only bugs among the mutants CPU fuzzers leave alive,'' companion paper (in preparation).
+\end{thebibliography}
+
+\end{document}

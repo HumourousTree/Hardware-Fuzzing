@@ -1,0 +1,226 @@
+\documentclass[conference,10pt]{IEEEtran}
+% Companion paper C (working draft): the timing oracle and what an ISA-model oracle cannot see. Shares venue/generated/
+% with venue.tex (paper A, the miss diagnosis) and sink.tex (paper B, diagnosis by sink). Not built by the preprint
+% workflow. Numbers: generated/timing_*.tex (tools/timing_summary.py) and results/v0.9/timing/SUMMARY.md of the code repository.
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{microtype}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+
+\IfFileExists{generated/timing_rocket.tex}{\input{generated/timing_rocket.tex}}{}
+\IfFileExists{generated/timing_boom.tex}{\input{generated/timing_boom.tex}}{}
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\sys}{BenchFuzz}
+
+\begin{document}
+
+\title{What an ISA Oracle Cannot See: Timing-Only and Counter-Only Bugs\\ Among the Mutants CPU Fuzzers Leave Alive}
+
+\author{\IEEEauthorblockN{Subodh Satish Dalvi}
+\IEEEauthorblockA{School of Electrical and Computer Engineering, The University of Sydney\\
+Working draft --- December 2026}}
+
+\maketitle
+
+\begin{abstract}
+CPU fuzzers compare a core's architectural state with an ISA model, and injected-bug benchmarks score them by the bugs this
+comparison detects. An ISA model fixes what a program computes but not when it finishes, and it leaves running counters out of the
+comparison because they legitimately differ. We ask how many of the bugs that fuzzers leave alive are visible only there. A
+\emph{timing oracle} compares a program's end state, cycle and retired-instruction counts included, with the bug-free RTL, which an
+injected-bug benchmark always has and a regression flow has as the previous revision; activation and propagation monitors inside the
+mutated module say where every remaining effect stops. On the \TimRocketMutants{} Rocket mix-ups that earlier pools activate but never
+kill, \TimRocketTiming{} are timing-only: every register matches on every program, the cycle count does not, on up to 78 of
+\TimRocketPrograms{} programs. \TimRocketMulDivTiming{} of them are divider early-out changes that make a division slower, not wrong. On
+BOOM, by contrast, \TimBoomTiming{} of \TimBoomMutants{} is timing-only, and one mutant is a class of its own: the reorder buffer
+miscounts retired instructions while every value and the cycle count match. Of the remaining survivors, 62 of 102 (Rocket) and
+\TimBoomNoneInModule{} of \TimBoomNone{} (BOOM) never leave their module; no kill occurs without propagation. We argue that
+injected-bug benchmarks should report each bug's effect class, and that functional fuzzers should be scored on architecturally visible
+bugs only.
+\end{abstract}
+
+\begin{IEEEkeywords}
+CPU fuzzing, mutation analysis, performance bugs, timing oracle, injected-bug benchmarks, RISC-V
+\end{IEEEkeywords}
+
+\section{Introduction}
+Processor fuzzers run generated programs on RTL and compare the end state with an ISA model such as Spike~\cite{difuzzrtl,
+processorfuzz,thehuzz,cascade}. Encarsia~\cite{encarsia} made their detection power comparable by injecting bugs into the netlists
+of Rocket and BOOM, and fuzzers are now ranked by how many of these bugs they detect. A mutant that no fuzzer kills is usually read
+as a stimulus problem: the programs did not reach it. Mutation analysis offers two other readings~\cite{pie}: the mutant was reached,
+but its effect was masked before the oracle looked, or it is equivalent. Hardware adds a third that software rarely meets: the
+mutant changes \emph{when} the core finishes and nothing else.
+
+An ISA-model oracle cannot detect such a mutant by construction. Nor can it detect a mutant whose only effect is on a running counter
+(\code{mcycle}, \code{minstret}), since every fuzzer leaves these out of the comparison: their values differ from the model's by
+design. Both are real bugs, one a performance bug and one a functional bug in an architectural counter, and both are invisible to the
+benchmark's oracle.
+
+This paper measures both classes on the mutants that survive a strong fuzzing campaign. Our contributions:
+\begin{itemize}
+\item a \emph{timing oracle} against the bug-free RTL that compares cycle and retired-instruction counts as well as every architectural
+      value, with the bug-free core's determinism and its agreement with Spike checked on every program (Sec.~\ref{sec:method});
+\item a measured classification of \TimRocketMutants{} Rocket and \TimBoomMutants{} BOOM surviving mix-ups into architectural,
+      timing-only, counter-only and invisible, with activation and propagation monitors that locate where every invisible effect stops
+      (Sec.~\ref{sec:results});
+\item the finding that the two cores differ sharply: a fifth of Rocket's survivors are timing-only, almost none of BOOM's are, and
+      BOOM's survivors are a stimulus question instead (Sec.~\ref{sec:boom});
+\item recommendations for injected-bug benchmarks (Sec.~\ref{sec:disc}).
+\end{itemize}
+
+\section{Background}\label{sec:bg}
+\paragraph*{Injected bugs} Encarsia's \emph{signal mix-ups} replace the driver of one cell input with another signal of the same
+module; its injector produces hundreds per core beyond the 15 published ones (\emph{factory} mutants). Each mutant is a full copy of
+the core's netlist with one change.
+
+\paragraph*{The fuzzing campaign} The survivors studied here are the factory mix-ups that \sys{}, a random-program fuzzer with
+hand-designed extensions (setup sequences for privilege modes, traps, breakpoints, PMP and counters; rare instruction kinds; operand
+sweeps for the divider), activates but never kills over pools of 360 programs per profile. Each program ends with a dump of integer
+and FP registers, CSRs and a data region, compared with Spike; a run that does not stop also counts. Every count is replayed on the
+mutant's own bug-free copy.
+
+\paragraph*{Kill, reach, infect, propagate} A test kills a mutant only if it reaches the mutated location, infects the state and
+propagates the infection to an observed output~\cite{pie,demillo}. Our monitors measure the second and third steps per mutant and
+program; the timing oracle widens what counts as an observed output.
+
+\section{Method}\label{sec:method}
+\paragraph*{Timing pools} A timing pool is built from any validated pool. Two instructions, \code{csrr x1, mcycle} and
+\code{csrr x2, minstret}, are inserted right before the final dump. Each program is run twice on the bug-free reference netlist and kept
+only if both runs agree on every word and every register from \code{x3} on equals Spike's. The expected dump is the bug-free core's
+own, cycle count included. A factory mutant carries its own copy of the reference netlist; every distinct copy is run on every pool
+program (all 8 distinct Rocket copies give identical dumps, cycle count included, on all programs).
+
+\paragraph*{Classification} A kill whose first differing dump word is \code{x1} and in which no word from \code{x3} on differs is
+\emph{timing-only}; one whose first difference is \code{x2} (with the values intact) is \emph{counter-only}; anything else is
+\emph{architectural}. A mutant is timing-only if all its kills are, and \emph{invisible} if no program kills it. Programs that leave
+\code{mcountinhibit} set or write a counter themselves still check every value but cannot show a timing difference: on Rocket
+\TimRocketVisiblePrograms{} of \TimRocketPrograms{} programs can, on BOOM \TimBoomVisiblePrograms{} of \TimBoomPrograms.
+
+\paragraph*{Monitors} Before the mutant is built, an activation monitor compares the mutated signal with the original expression, and a
+propagation monitor compares every output of the mutated module with an unmutated copy fed the same inputs (a mutated top-level module
+is renamed and wrapped together with its copy). Both report the first cycle of difference and are exact up to that cycle. A kill
+without propagation would be a contradiction; we check that none occurs.
+
+\section{Results}\label{sec:results}
+\begin{table}[t]
+\centering\footnotesize\setlength{\tabcolsep}{4pt}
+\caption{Rocket factory mix-ups activated but never killed by earlier pools, on \TimRocketPrograms{} timing-pool programs (40 from
+the rare-instruction pool, 40 from the divider sweep).}\label{tab:rocket}
+\begin{tabular}{lrrrr}
+\toprule
+module & mutants & architectural & timing-only & invisible\\
+\midrule
+IBuf & 29 & 0 & 6 & 23\\
+Rocket (pipeline) & 28 & 1 & 4 & 23\\
+CSRFile & 24 & 1 & 1 & 22\\
+BreakpointUnit & 23 & 5 & 0 & 18\\
+MulDiv & 16 & 0 & 14 & 2\\
+RVCExpander & 14 & 0 & 0 & 14\\
+\midrule
+all & \TimRocketMutants & \TimRocketArch & \TimRocketTiming & \TimRocketNone\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Rocket: a fifth are timing-only}
+Table~\ref{tab:rocket} classifies the \TimRocketMutants{} Rocket survivors. \TimRocketTiming{} are timing-only. Every architectural
+value and the retired-instruction count match the bug-free core on every program, but the cycle count at the final dump differs.
+These are not rare corner cases: eight differ on 73--78 of the \TimRocketPrograms{} programs. \TimRocketMulDivTiming{} are divider
+mix-ups that had survived a sweep over every pair of leading-one positions: changes to the early-out logic, which skips iterations at
+the first step. With them, the sweep's 16 survivors are, with two exceptions, mutants that make a division slower but not wrong. The
+others sit in the instruction buffer (6), the pipeline (4) and the CSR file (1). None of the \TimRocketMutants{} is proven equivalent
+at module level, so there is no contradiction with the equivalence checker.
+
+\TimRocketArch{} survivors are killed architecturally by these programs: five breakpoint-unit mutants on breakpoint-setup programs,
+\code{csr\_wen} stuck at~1 on two divider-sweep programs, and one in the top-level pipeline. The earlier rare-instruction run had been
+restricted to mix-ups recorded as propagating and so had skipped all seven, a reminder that a filter on a monitor can hide kills
+when the monitor is incomplete (the top-level module had no propagation monitor then).
+
+\subsection{Where the invisible effects stop}
+Of the \TimRocketNone{} invisible Rocket survivors, every one is activated by these programs. In \TimRocketNoneInModule{} the effect
+never leaves the mutated module; \TimRocketNonePropagated{} reach the module's outputs and are masked downstream, 17 of them on all
+\TimRocketPrograms{} programs without ever changing a register, the instruction count or the cycle count. Over all
+\TimRocketMutants$\times$\TimRocketPrograms{} runs, no kill occurs without propagation. Of a sample of \TimRocketNever{} mix-ups that
+the earlier pools never activated, \TimRocketNeverArch{} are killed architecturally and none is timing-only.
+
+\subsection{BOOM: almost none are timing-only}\label{sec:boom}
+\begin{table}[t]
+\centering\footnotesize\setlength{\tabcolsep}{4pt}
+\caption{BOOM factory mix-ups activated but never killed, on \TimBoomPrograms{} rare-pool timing programs, and where the effect of
+the invisible ones stops.}\label{tab:boom}
+\begin{tabular}{lr}
+\toprule
+outcome & mutants\\
+\midrule
+architectural (a hang, on 9 of 40 programs) & \TimBoomArch\\
+counter-only (\code{minstret}, on 38 of 40) & \TimBoomInstret\\
+timing-only (ALU unit, on 25 of 40) & \TimBoomTiming\\
+invisible & \TimBoomNone\\
+\quad masked inside the module & \TimBoomNoneInModule\\
+\quad leave the module, masked downstream & \TimBoomNonePropagated\\
+\quad not activated by these programs & \TimBoomNoneNotActivated\\
+\quad unmeasured (ROB debug instruction memory) & \TimBoomNoneUnmeasured\\
+\bottomrule
+\end{tabular}
+\end{table}
+Table~\ref{tab:boom} shows the \TimBoomMutants{} BOOM survivors. Only \TimBoomTiming{} is timing-only. Half of the survivors sit in
+floating-point units (conversion, rounding, fused multiply-add, division), 14 in the reorder buffer's debug instruction memory, which
+only the commit trace reads, and 6 in integer multiply and divide. An out-of-order core hides latency that an in-order one exposes, so
+the contrast is plausible; the BOOM survivors are a stimulus question, not an oracle one. (A companion study~\cite{sinkpaper} shows
+that many of the floating-point ones only change exception flags, which are sticky, and kills them by isolating the flags around each
+conversion.)
+
+One mutant belongs to neither class. It makes the reorder buffer miscount retired instructions: \code{minstret} differs on 38 of 40
+programs while every register, every CSR in the dump and the cycle count match the bug-free core. It is a functional bug in an
+architectural counter, and every fuzzer we know of leaves running counters out of the comparison with the ISA model, so none can
+detect it. Against the bug-free RTL it is plain.
+
+\subsection{The published bugs no fuzzer detects}
+The three activatable published Encarsia bugs that no configuration of \sys{} detects were run on full 360-program timing pools with
+monitors: Rocket conditional~13 (a compressed-HINT expansion), BOOM mix-up~13 (an issue slot's \code{bypassable} bit) and BOOM
+conditional~5 (an idle branch-queue pointer). Each reaches its module's outputs on 3--4 programs and is masked there; none differs in
+timing on any program. Our earlier reading of the RTL had taken BOOM mix-up~13 for a timing change. The measurement says otherwise.
+
+\section{Discussion}\label{sec:disc}
+\paragraph*{For benchmarks} A timing-only mutant is undetectable by any fuzzer whose oracle is an ISA model, however good its
+stimulus. Counting it in the denominator penalises every fuzzer equally and says nothing about any of them. Conversely, these mutants
+are exactly the performance regressions a regression flow exists to catch. We recommend that injected-bug benchmarks ship each bug with
+its effect class (architectural, counter-only, timing-only) measured against the bug-free RTL, report functional fuzzers on the
+architectural subset, and offer the rest as a benchmark for performance and counter checking.
+
+\paragraph*{For fuzzers} Comparing \code{minstret} and \code{mcycle} against the previous revision of a design costs two CSR reads and
+one extra run of the bug-free core per program. It needs the golden run to be deterministic, which we check on every program.
+
+\paragraph*{Limitations} Timing-only verdicts are measured on finite programs, not proven: a mutant we call timing-only might become
+architectural on a program we did not run. Invisible is a statement about these pools only. The study covers signal mix-ups of two
+open-source cores.
+
+\section{Related Work}\label{sec:rw}
+Processor fuzzers~\cite{difuzzrtl,processorfuzz,thehuzz,cascade} and their benchmark~\cite{encarsia} use ISA-model oracles. Mutation
+analysis formalised reach, infect and propagate~\cite{pie,demillo} and the equivalent-mutant problem~\cite{eqmut}; hardware mutation
+tools grade verification environments~\cite{certitude}. Performance bugs in processors have been found by comparing against a
+performance model or between revisions~\cite{perfbugs}; we use the bug-free RTL as the reference and measure how many fuzzer survivors
+are of this kind.
+
+\section{Conclusion}
+A fuzzer's misses on an injected-bug benchmark are not all stimulus failures. On Rocket, a fifth of the mutants that survive a strong
+campaign change only timing; on BOOM one changes only an architectural counter. A comparison with the bug-free RTL makes both visible,
+and the monitors show that the rest are masked, most of them inside the module they change.
+
+\begin{thebibliography}{99}\footnotesize\setlength{\itemsep}{0pt}
+\bibitem{encarsia} M.~B\"olcskei, F.~Solt, K.~Ceesay-Seitz, K.~Razavi, ``Encarsia: Evaluating CPU fuzzers via automatic bug injection,'' in \emph{USENIX Security}, 2025.
+\bibitem{cascade} F.~Solt, K.~Ceesay-Seitz, K.~Razavi, ``Cascade: CPU fuzzing via intricate program generation,'' in \emph{USENIX Security}, 2024.
+\bibitem{difuzzrtl} J.~Hur \emph{et al.}, ``DifuzzRTL: Differential fuzz testing to find CPU bugs,'' in \emph{IEEE S\&P}, 2021.
+\bibitem{processorfuzz} S.~Canakci \emph{et al.}, ``ProcessorFuzz: Processor fuzzing with control and status registers guidance,'' in \emph{IEEE HOST}, 2023.
+\bibitem{thehuzz} R.~Kande \emph{et al.}, ``TheHuzz: Instruction fuzzing of processors using golden-reference models for finding software-exploitable vulnerabilities,'' in \emph{USENIX Security}, 2022.
+\bibitem{pie} J.~M.~Voas, ``PIE: A dynamic failure-based technique,'' \emph{IEEE Trans.\ Software Engineering}, 18(8), 1992.
+\bibitem{demillo} R.~A.~DeMillo, A.~J.~Offutt, ``Constraint-based automatic test data generation,'' \emph{IEEE Trans.\ Software Engineering}, 17(9), 1991.
+\bibitem{eqmut} L.~Madeyski, W.~Orzeszyna, R.~Torkar, M.~J\'{o}zala, ``Overcoming the equivalent mutant problem: A systematic literature review and a comparative experiment of second order mutation,'' \emph{IEEE Trans.\ Software Engineering}, 40(1), 2014.
+\bibitem{certitude} M.~Hampton, S.~Petithomme, ``Leveraging a commercial mutation analysis tool for research,'' in \emph{TAIC PART-MUTATION}, 2007.
+\bibitem{perfbugs} [TODO: cite a processor performance-bug detection paper; verify before submission.]
+\bibitem{sinkpaper} S.~S.~Dalvi, ``Read the sink, not the name: Netlist-guided stimulus for mutants CPU fuzzers leave alive,'' companion paper (in preparation).
+\end{thebibliography}
+
+\end{document}
