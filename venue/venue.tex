@@ -175,6 +175,9 @@ interrupt enables and inhibit counters: machine state that random programs rarel
 \paragraph*{Activated, not killed} Here the netlist change itself is informative. Each published or factory mix-up replaces one
 signal by another, and its name and module say which instruction would expose it: a decode bit for \code{fence.i}, the illegal-opcode
 constant of a reserved compressed encoding, the \code{is_amo} bit of an arbiter, the leading-zero count of the divider's early out.
+The name can mislead, though: it names the two signals that were swapped, not the state the swap reaches. Following the buggy wire's
+forward cone inside its module to the first register, output port or submodule input names that state (its \emph{sink});
+Sec.~\ref{sec:sink} shows the difference.
 
 \paragraph*{Timing oracle} An activated mutant that leaves every architectural value intact may still change when the program
 finishes. Against the bug-free RTL, which an injected-bug benchmark always has and a regression flow has as the previous revision,
@@ -252,6 +255,19 @@ passed validation; their 680 programs kill none of the 17. The diffs were not em
 templates found neither. The model names the right unit but not the setup that reaches it: four of its seven breakpoint templates
 never arm a trigger, and the other three leave the machine-mode enable bit of \code{tdata1} clear or random. The diff says
 \emph{where}; the setup comes from the specification, which is what the hand-written setup sequences encode.
+
+\subsection{Diagnosis by sink, then stimulus}\label{sec:sink}
+Of the 134 Rocket survivors of Sec.~\ref{sec:timing}, a search of the names for PMP finds 6; their sinks put 13 in PMP state. Mutant
+502, for instance, is named after a breakpoint bit, which now drives the write enable of \code{pmpaddr4}; 543 sets entry~5's W bit
+from a CSR-decode term. Our \emph{pmp} profile arms only entry~0 and never reads a PMP register back, so we wrote two profiles from
+the sinks alone. \emph{pmpx} arms the fault region on any entry 0--6, keeps the catch-all on entry~7 and reads \code{pmpcfg0} back
+after writing~0. \emph{pmpl} adds a machine-mode lock at the end of the program and, in half its readbacks, writes a random legal
+value instead of 0. No program was dropped as a reference disagreement. Seven survivors that no earlier pool killed now die, and each
+dies only on programs that arm, lock or write the entry field its sink names. 502 dies on all 11 programs that arm entry~4, 486 (entry~7's lock bit
+cannot be set) on all 15 that lock entry~7, and 543 on all 15 that write W${}=1$ into entry~5. With the same seeds and the same trap
+harness, \emph{pmp} kills none of five of them (446, 502, 533, 539, 893) in 240 programs. Of the remaining six, two
+propagate and are masked downstream, one changes only a reset value, two are wide decode changes and one was already
+killed architecturally.
 
 \subsection{Timing-only mutants}\label{sec:timing}
 We ran the timing oracle on the \TimRocketMutants{} Rocket factory mix-ups that the earlier pools activate but no program
