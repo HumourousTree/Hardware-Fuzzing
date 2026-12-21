@@ -265,7 +265,9 @@ after writing~0. \emph{pmpl} adds a machine-mode lock at the end of the program 
 value instead of 0. No program was dropped as a reference disagreement. Seven survivors that no earlier pool killed now die, and each
 dies only on programs that arm, lock or write the entry field its sink names. 502 dies on all 11 programs that arm entry~4, 486 (entry~7's lock bit
 cannot be set) on all 15 that lock entry~7, and 543 on all 15 that write W${}=1$ into entry~5. With the same seeds and the same trap
-harness, \emph{pmp} kills none of five of them (446, 502, 533, 539, 893) in 240 programs. Of the remaining six, two
+harness, \emph{pmp} kills none of five of them (446, 502, 533, 539, 893) in 240 programs. On 80 fresh programs over all 134
+survivors, the final \emph{pmpl} kills six of the seven, the four already killed architecturally, and three that are effects of the
+trap harness (two of them the same instruction-buffer cell), and nothing else. Of the remaining six, two
 propagate and are masked downstream, one changes only a reset value, two are wide decode changes and one was already
 killed architecturally. The method is not specific to PMP. The sinks of the remaining CSR-file survivors include three mstatus
 fields that no profile sets: TVM, SUM and MXR, which matter only to S-mode. A block that sets them in machine mode around random CSR
