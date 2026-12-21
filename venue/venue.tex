@@ -287,7 +287,10 @@ benchmark, they belong outside the denominator of a functional fuzzer and inside
 On BOOM the picture is different. Of the \TimBoomMutants{} activated, unkilled factory mix-ups (\TimBoomPrograms{} rare-pool programs,
 \TimBoomVisiblePrograms{} with a running cycle counter), \TimBoomTiming{} is timing-only, \TimBoomArch{} hangs, and
 \TimBoomNone{} show no difference. Half of them sit in floating-point units, and the FP boundary-value profile kills none of the 18
-it was tried on: on BOOM the survivors are a stimulus problem, not an oracle one. The remaining mutant belongs to a class of its own:
+it was tried on: on BOOM the survivors are a stimulus problem, not an oracle one. The monitors agree: \TimBoomNoneInModule{} never
+leave their module, \TimBoomNonePropagated{} are masked downstream and \TimBoomNoneNotActivated{} are not activated by these
+programs (\TimBoomNoneUnmeasured{} sit in the ROB's debug instruction memory, which only the commit trace reads), and again no kill
+occurs without propagation. The one mutant left, besides the timing-only one, the hang and those with no difference, belongs to a class of its own:
 it makes the reorder buffer miscount retired instructions, so \code{minstret} differs on 38 of 40 programs while every register and
 the cycle count match the bug-free core. A functional bug in an architectural counter, it is invisible to any oracle that leaves running
 counters out of the comparison against an ISA model, as all the fuzzers here do. Against the bug-free RTL it is plain.
