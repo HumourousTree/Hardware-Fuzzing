@@ -267,7 +267,10 @@ dies only on programs that arm, lock or write the entry field its sink names. 50
 cannot be set) on all 15 that lock entry~7, and 543 on all 15 that write W${}=1$ into entry~5. With the same seeds and the same trap
 harness, \emph{pmp} kills none of five of them (446, 502, 533, 539, 893) in 240 programs. Of the remaining six, two
 propagate and are masked downstream, one changes only a reset value, two are wide decode changes and one was already
-killed architecturally.
+killed architecturally. The method is not specific to PMP. The sinks of the remaining CSR-file survivors include three mstatus
+fields that no profile sets: TVM, SUM and MXR, which matter only to S-mode. A block that sets them in machine mode around random CSR
+writes and reads them back kills two of them, TVM (472, on 11 of 80 programs) and SUM (554, on 4), each only on programs that set
+that field. Nine survivors in all fall to profiles written from their sinks.
 
 \subsection{Timing-only mutants}\label{sec:timing}
 We ran the timing oracle on the \TimRocketMutants{} Rocket factory mix-ups that the earlier pools activate but no program
