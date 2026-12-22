@@ -196,7 +196,8 @@ divider's rounding (115, 117) and one in its exponent path (125), two in its sin
 double FMA's rounding mask (387). Together the two flag-isolating blocks kill 12 of the 34. With
 divisions and square roots in the dynamic mode (Sec.~\ref{sec:fdiv}), \code{fdiv.d} returns to BOOM: this variant keeps 79 of 80
 programs and kills three more, among them 116, the divider rounding's mode input, which dies only on programs with a double-precision
-division or square root. In all, 15 of the 34 fall.
+division or square root (on a second seed again, on an \code{fdiv.d} program). In all, 15 of the 34 fall; one of them, a single
+hang, does not recur on the second seed.
 
 \paragraph*{Compressed memory instructions} On the 14 expander and 29 instruction-buffer survivors (80 programs, seed 45, none
 dropped), \emph{rvcx} kills 9 expander mutants on 24--59 programs each, and on a second seed the same 9 on 17--56; the setup
