@@ -59,7 +59,7 @@ benchmark, where DifuzzRTL, ProcessorFuzz and Cascade have per-bug results, Benc
 ProcessorFuzz on Rocket (one bug short of Cascade) and exceeds all three on BOOM; LLM-written generator templates, derived only from measured ISA gaps and validated on the bug-free cores, raise detection to
 \the\numexpr\GenRocketFlashMix+\GenRocketFlashCond\relax{} and \the\numexpr\GenBoomFlashMix+\GenBoomFlashCond\relax{} of 30 and find
 \the\numexpr\GenRocketFlashBeyond+\GenBoomFlashBeyond\relax{} bugs none of the three detects, with a few free-tier requests and minutes
-per bug; setup sequences derived from model checking of never-activated bugs, and instruction kinds no generator emitted, find four bugs no fuzzer had found, for \AccOurs{} of the \AccActivatable{} activatable bugs; each remaining miss is diagnosed. A timing oracle against the bug-free RTL shows that \TimRocketTiming{} of \TimRocketMutants{} surviving Rocket mutants change only timing, and profiles written from each survivor's netlist sink kill 36 more.
+per bug; setup sequences derived from model checking of never-activated bugs, and instruction kinds no generator emitted, find four bugs no fuzzer had found, for \AccOurs{} of the \AccActivatable{} activatable bugs; each remaining miss is diagnosed. A timing oracle against the bug-free RTL shows that \TimRocketTiming{} of \TimRocketMutants{} surviving Rocket mutants change only timing, and profiles written from each survivor's netlist sink kill 48 more.
 ChipFuzzer reports more (20 per core) with commercial models and 24\,h per bug. Every detection is replayed on its bug-free
 core; these checks exposed five Rocket and BOOM floating-point and CSR behaviours that differ from Spike and would otherwise have been
 reported as bugs, and applied to each program instead of filtering those behaviours they add a BOOM bug none of the three detects
@@ -794,13 +794,13 @@ timing-only, but one makes the ROB miscount retired instructions with every valu
 
 \paragraph*{Diagnosis by sink} A mutant's name says which signals were swapped, not what the swap reaches. Following the buggy
 wire's forward cone to the first register, output or submodule input (its \emph{sink}) puts 13 Rocket survivors in PMP state, where a
-search of the names finds 6. Profiles written from the sinks (fault regions on any PMP entry, configuration read-back, locked
-entries) kill seven, each only on programs that touch the entry field its sink names; the old PMP profile kills none of five of them in
+search of the names finds 6. PMP profiles written from the sinks kill seven, each only on programs that touch the entry field its sink names; the old PMP profile kills none of five of them in
 240 programs. A block for the mstatus fields TVM, SUM and MXR kills
 two more. On BOOM the largest group's sink is the FP exception flags, which are sticky: a block that clears \code{fflags}, converts one
 edge-case operand and reads the flags at once kills 6 of 34 FP survivors, a block that does the same around one rounding decision
-6 others; the FP boundary-value profile kills none on the same seed. Breakpoints written from the sinks of the 23 breakpoint-unit
-survivors kill 20, 15 for the first time (setup profile, same seed: 5). Given the same diffs of 24 Rocket survivors, \LlmModel{} wrote 17 valid templates that kill none: it names the unit, not the setup.
+6 others, dynamic-mode divisions 3 more; the FP boundary-value profile kills none. Compressed loads and stores, which no
+profile emitted, kill 9 of the 14 expander survivors. Breakpoints written from the sinks of the 23 breakpoint-unit
+survivors kill 20, 15 for the first time (setup profile: 5). Given the diffs of 24 survivors, \LlmModel{} wrote 17 valid templates that kill none.
 
 \subsection{A small generator trained on mutant kills}\label{sec:learned}
 GoldenFuzz and Lyra train generators from scratch on coverage~\cite{goldenfuzz,lyra}; we train one on \emph{kills}, the signal

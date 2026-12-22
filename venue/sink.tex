@@ -37,7 +37,9 @@ flags at once kills 6 of 34 floating-point survivors, and a block that does the 
 where the existing boundary-value generator kills none on the same seed. On Rocket's 23 breakpoint-unit survivors, breakpoints written
 from the sinks (every match type, sub-dword and range addresses, execute breakpoints) kill 17, 12 of them for the first time, against 5
 for the old breakpoint setup on the same seed; range execute breakpoints, which the sinks of three of the rest call for, kill those
-three. In all, 36 survivors fall. The sink names both the state to drive and the point at which
+three. Fourteen survivors in the compressed-instruction expander have as sinks the expansions of compressed loads, stores and
+\code{c.addi4spn}, which no generator ever emitted (all address memory through one data pointer, never a valid compressed base); a block
+that does kills 9 of them, the old setup none. In all, 48 survivors fall. The sink names both the state to drive and the point at which
 to observe it. A language model given the same netlist diffs wrote 17 valid templates and killed none. Along the way, the programs the
 gate rejected exposed the root cause of a long-filtered BOOM division discrepancy: its divider ignores static rounding modes.
 \end{abstract}
@@ -139,6 +141,11 @@ bytes with an access inside, just below or just above, and $\geq$/$<$ on a dword
 on one of the trip's instructions. Accesses are naturally aligned and never straddle a range boundary, because Spike matches any byte
 of an access and Rocket only its address.
 
+\paragraph*{Compressed memory instructions (Rocket)} Every generator addresses memory through \code{x30}, and a compressed load or
+store needs a base in \code{x8}--\code{x15} or \code{sp}, so the assembler never emitted one. \emph{rvcx} points such a base
+into the data region and follows it with one to three compressed loads or stores (word, double, FP double; register- or
+\code{sp}-based), \code{c.addi4spn}/\code{c.addi16sp} or a compressed branch.
+
 \paragraph*{Rounding decisions (BOOM)} \emph{fflx} isolates the flags around one operation whose operands sit at a rounding
 decision: an addend one to $p{+}3$ binades below the other operand (an exact tie at $p{+}1$), products of short significands, the
 residual of an FMA after a rounded product, single-precision division and double-to-single conversion near the overflow and subnormal
@@ -186,9 +193,17 @@ random), \emph{trigx} kills nothing.
 
 \paragraph*{Rounding decisions} On the 34 floating-point survivors, \emph{fflx} kills six that \emph{fcvx} does not: two in the
 divider's rounding (115, 117) and one in its exponent path (125), two in its single-to-double input conversion (158, 159) and one in the
-double FMA's rounding mask (387). Together the two flag-isolating blocks kill 12 of the 34.
+double FMA's rounding mask (387). Together the two flag-isolating blocks kill 12 of the 34. With
+divisions and square roots in the dynamic mode (Sec.~\ref{sec:fdiv}), \code{fdiv.d} returns to BOOM: this variant keeps 79 of 80
+programs and kills three more, among them 116, the divider rounding's mode input, which dies only on programs with a double-precision
+division or square root. In all, 15 of the 34 fall.
 
-In all, 36 survivors on the two cores fall to stimulus written from their sinks.
+\paragraph*{Compressed memory instructions} On the 14 expander and 29 instruction-buffer survivors (80 programs, seed 45, none
+dropped), \emph{rvcx} kills 9 expander mutants on 24--59 programs each; the setup profile on the same seed kills none. The control
+shows why they survived: two of them change the expander's output on every setup program and three more on 31--52, yet nothing
+executes the compressed instruction whose expansion is wrong. No instruction-buffer survivor dies under either profile.
+
+In all, 48 survivors on the two cores fall to stimulus written from their sinks.
 
 \subsection{The rejected programs: BOOM's divider ignores static rounding modes}\label{sec:fdiv}
 All five programs the \emph{fflx} pool rejected differ from Spike in one \code{fdiv.s} result, by one ulp or as the largest finite
@@ -226,7 +241,7 @@ human-written, validated stimulus at what survives.
 
 \section{Conclusion}
 The name of an injected bug tells which wires were swapped; its sink tells what to drive and where to look. Generators written from
-sinks kill 36 survivors that a strong campaign left alive, each only on the programs that reach its sink.
+sinks kill 48 survivors that a strong campaign left alive, each only on the programs that reach its sink.
 
 \begin{thebibliography}{99}\footnotesize\setlength{\itemsep}{0pt}
 \bibitem{encarsia} M.~B\"olcskei, F.~Solt, K.~Ceesay-Seitz, K.~Razavi, ``Encarsia: Evaluating CPU fuzzers via automatic bug injection,'' in \emph{USENIX Security}, 2025.
