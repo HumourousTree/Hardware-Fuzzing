@@ -1,7 +1,7 @@
 \documentclass[conference,10pt]{IEEEtran}
 % Companion paper B (working draft): diagnosis by sink and the stimulus it yields. Shares venue/generated/ with venue.tex
 % (paper A) and timing.tex (paper C). Not built by the preprint workflow. Numbers: results/v0.9/pmpx/SUMMARY.md,
-% results/v0.9/fcvx/SUMMARY.md and results/v0.9/diag_llm of the code repository.
+% results/v0.9/{fcvx,fflx,trigx}/SUMMARY.md and results/v0.9/diag_llm of the code repository.
 \usepackage[T1]{fontenc}
 \usepackage[utf8]{inputenc}
 \usepackage{microtype}
@@ -33,9 +33,12 @@ PMP entry, read configurations back and lock entries, kill seven survivors that 
 that touch the entry field its sink names, while the old PMP generator kills none of five of them in 240 programs. From the same
 list, a block for three mstatus fields that no generator set kills two more. On BOOM, the sinks of the largest group of survivors are
 the floating-point exception flags, which are sticky: a block that clears the flags, converts one edge-case operand and reads the
-flags at once kills 6 of 34 floating-point survivors, where the existing boundary-value generator kills none on the same seed. The
-sink names both the state to drive and the point at which to observe it. A language model given the same netlist diffs wrote 17 valid
-templates and killed none.
+flags at once kills 6 of 34 floating-point survivors, and a block that does the same around one rounding decision kills 6 others,
+where the existing boundary-value generator kills none on the same seed. On Rocket's 23 breakpoint-unit survivors, breakpoints written
+from the sinks (every match type, sub-dword and range addresses, execute breakpoints) kill 17, 12 of them for the first time, against 5
+for the old breakpoint setup on the same seed. In all, 33 survivors fall. The sink names both the state to drive and the point at which
+to observe it. A language model given the same netlist diffs wrote 17 valid templates and killed none. Along the way, the programs the
+gate rejected exposed the root cause of a long-filtered BOOM division discrepancy: its divider ignores static rounding modes.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -58,8 +61,8 @@ can reach, and that is a forward-cone query on the netlist.
 \item \emph{Diagnosis by sink}: a forward-cone query from the mutated wire to the first register, output port or submodule input, run
       on every surviving mutant in seconds (Sec.~\ref{sec:sink}).
 \item \emph{Stimulus written from sinks}, validated on the bug-free cores and Spike with no dropped program: PMP generators that arm,
-      read back and lock any entry (Rocket), a block for three mstatus fields no generator set (Rocket), and flag-isolated
-      floating-point conversions (BOOM) (Sec.~\ref{sec:gen}).
+      read back and lock any entry, a block for three mstatus fields no generator set, breakpoints of every match type (Rocket), and
+      flag-isolated floating-point conversions and rounding decisions (BOOM) (Sec.~\ref{sec:gen}).
 \item \emph{Evidence that the kills follow the diagnosis}: each killed mutant dies only on programs that touch its sink, same-seed
       controls with the previous generators kill none of them, and a run over all 134 Rocket survivors kills nothing unexplained
       (Sec.~\ref{sec:eval}).
@@ -127,7 +130,21 @@ edge operand ($\pm(N+f)$ or $N$ moved by up to three ulps, $N$ among $2^{31}{-}1
 integers with set bits in a window below the top bit, or a tie at 24 or 53 bits), reads \code{fflags} and stores the reading and the
 result to the dumped data region.
 
-No generator above needed a single exception to agree with Spike: no program was dropped in any pool.
+\paragraph*{Breakpoints (Rocket)} The sinks of the 18 breakpoint-unit survivors that no program killed reach the unit's
+exception outputs through the match type, address bits~0--1 of the NAPOT mask, the effective-address compare and the execute path. The
+old setup arms only load/store breakpoints with equal match on a dword, accessed as a dword. \emph{trigx} arms breakpoint~0 in 60\% of
+the user/supervisor round trips with any match type: equal on any byte address with an access starting there, NAPOT ranges of 8--32
+bytes with an access inside, just below or just above, and $\geq$/$<$ on a dword boundary; and, in user-mode trips, execute breakpoints
+on one of the trip's instructions. Accesses are naturally aligned and never straddle a range boundary, because Spike matches any byte
+of an access and Rocket only its address.
+
+\paragraph*{Rounding decisions (BOOM)} \emph{fflx} isolates the flags around one operation whose operands sit at a rounding
+decision: an addend one to $p{+}3$ binades below the other operand (an exact tie at $p{+}1$), products of short significands, the
+residual of an FMA after a rounded product, single-precision division and double-to-single conversion near the overflow and subnormal
+edges.
+
+No generator except \emph{fflx} needed an exception to agree with Spike: their pools dropped no program. \emph{fflx} lost 5 of 80
+(Sec.~\ref{sec:fdiv}).
 
 \section{Evaluation}\label{sec:eval}
 \paragraph*{PMP} Over 240 programs per generator (seeds 31 and 32), \emph{pmpx} kills 446 (5), 502 (11), 533 (9), 539 (2) and 893 (2);
@@ -153,7 +170,27 @@ but no flag isolation, kills none. Of the 19 kills, 10 first show in the isolate
 of range, so the bug-free core reads NV and the mutants read another value. Propagation out of the module rises accordingly, e.g.\ from 5 to 33
 programs for 253.
 
-In all, 15 survivors on the two cores fall to stimulus written from their sinks.
+\paragraph*{Breakpoints} On the 23 breakpoint-unit survivors (80 programs, seed 43, no program dropped), \emph{trigx} kills 17; the
+setup profile on the same seed kills 5, all among the 17. The 12 new ones are the effective-address compare (341, 351), the execute
+path (344, 350, 362, 399, 400), the match type (369), the NAPOT mask bits (377, 421, 435) and 367. Their kills first show in the trap
+record or in a register whose write a breakpoint skipped; the control's kills mostly show only in the final data region. The netlist
+explains the six left: two need execute breakpoints with range matches (346, 408), one a 4-byte NAPOT range (380), one a NAPOT breakpoint
+that fires in user mode (420), one only the debug-mode action, which the harness cannot enter (394), and one closes a combinational
+loop through the match result (398).
+
+\paragraph*{Rounding decisions} On the 34 floating-point survivors, \emph{fflx} kills six that \emph{fcvx} does not: two in the
+divider's rounding (115, 117) and one in its exponent path (125), two in its single-to-double input conversion (158, 159) and one in the
+double FMA's rounding mask (387). Together the two flag-isolating blocks kill 12 of the 34.
+
+In all, 33 survivors on the two cores fall to stimulus written from their sinks.
+
+\subsection{The rejected programs: BOOM's divider ignores static rounding modes}\label{sec:fdiv}
+All five programs the \emph{fflx} pool rejected differ from Spike in one \code{fdiv.s} result, by one ulp or as the largest finite
+number against infinity. Exact rational arithmetic agrees with Spike in all five; BOOM's results are the quotients rounded with the
+dynamic mode \code{frm} instead of the instruction's. A direct test confirms it: \code{fdiv.d} and \code{fsqrt.d} disagree with Spike
+on 44 of 48 programs whose static modes differ from \code{frm} and on none of 48 whose modes agree. This is the ``known'' BOOM division
+issue that Cascade and earlier \sys{} versions avoid by removing double-precision division~\cite{encarsia}; writing divisions with
+the dynamic mode would make them usable again. (Single precision shows a second, smaller discrepancy that we have not isolated.)
 
 \section{Can a Language Model Read the Diff?}\label{sec:llm}
 To test whether the step from diff to stimulus can be automated, we gave \code{gemini-3.5-flash-lite} the diff of 24 seeded-random
@@ -182,7 +219,7 @@ human-written, validated stimulus at what survives.
 
 \section{Conclusion}
 The name of an injected bug tells which wires were swapped; its sink tells what to drive and where to look. Generators written from
-sinks kill fifteen survivors that a strong campaign left alive, each only on the programs that reach its sink.
+sinks kill 33 survivors that a strong campaign left alive, each only on the programs that reach its sink.
 
 \begin{thebibliography}{99}\footnotesize\setlength{\itemsep}{0pt}
 \bibitem{encarsia} M.~B\"olcskei, F.~Solt, K.~Ceesay-Seitz, K.~Razavi, ``Encarsia: Evaluating CPU fuzzers via automatic bug injection,'' in \emph{USENIX Security}, 2025.

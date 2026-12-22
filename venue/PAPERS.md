@@ -7,7 +7,7 @@ conference papers. Each has its own results, so no two papers share a contributi
 | file | paper | main contribution | candidate venues (check the dates) |
 |---|---|---|---|
 | `venue.tex` | A. Every Miss Explained | benchmark audit (13 published conditionals can never be activated), per-bug miss diagnosis, remedies, account of all 60 published bugs | USENIX Security '27 (Encarsia's venue; cycle around late January 2027), ACM CCS 2027 |
-| `sink.tex` | B. Read the Sink, Not the Name | diagnosis by sink; PMP, mstatus and flag-isolated FP generators (15 survivors killed); LLM-from-diff negative baseline | ICCAD 2027 (deadline around April), DAC 2028 |
+| `sink.tex` | B. Read the Sink, Not the Name | diagnosis by sink; PMP, mstatus, breakpoint and flag-isolated FP generators (33 survivors killed); BOOM divider ignores static rounding modes; LLM-from-diff negative baseline | ICCAD 2027 (deadline around April), DAC 2028 |
 | `timing.tex` | C. What an ISA Oracle Cannot See | timing oracle against the bug-free RTL; timing-only (25 Rocket) and counter-only (BOOM) mutants; where masked effects stop | ITC 2027, DATE 2028, VTS 2028 |
 
 Rules for keeping them apart:
