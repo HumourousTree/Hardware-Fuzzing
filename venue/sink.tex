@@ -194,8 +194,9 @@ All five programs the \emph{fflx} pool rejected differ from Spike in one \code{f
 number against infinity. Exact rational arithmetic agrees with Spike in all five; BOOM's results are the quotients rounded with the
 dynamic mode \code{frm} instead of the instruction's. A direct test confirms it: \code{fdiv.d} and \code{fsqrt.d} disagree with Spike
 on 44 of 48 programs whose static modes differ from \code{frm} and on none of 48 whose modes agree. This is the ``known'' BOOM division
-issue that Cascade and earlier \sys{} versions avoid by removing double-precision division~\cite{encarsia}; writing divisions with
-the dynamic mode would make them usable again. (Single precision shows a second, smaller discrepancy that we have not isolated.)
+issue that Cascade and earlier \sys{} versions avoid by removing double-precision division~\cite{encarsia}. Writing divisions with
+the dynamic mode makes them usable again: of 120 programs with \code{fdiv.d} allowed, 11 disagree with Spike as generated and 1 with
+every division rewritten to \code{dyn}. (Single precision shows a second, smaller discrepancy that we have not isolated.)
 
 \section{Can a Language Model Read the Diff?}\label{sec:llm}
 To test whether the step from diff to stimulus can be automated, we gave \code{gemini-3.5-flash-lite} the diff of 24 seeded-random
