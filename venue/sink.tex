@@ -36,7 +36,8 @@ the floating-point exception flags, which are sticky: a block that clears the fl
 flags at once kills 6 of 34 floating-point survivors, and a block that does the same around one rounding decision kills 6 others,
 where the existing boundary-value generator kills none on the same seed. On Rocket's 23 breakpoint-unit survivors, breakpoints written
 from the sinks (every match type, sub-dword and range addresses, execute breakpoints) kill 17, 12 of them for the first time, against 5
-for the old breakpoint setup on the same seed. In all, 33 survivors fall. The sink names both the state to drive and the point at which
+for the old breakpoint setup on the same seed; range execute breakpoints, which the sinks of three of the rest call for, kill those
+three. In all, 36 survivors fall. The sink names both the state to drive and the point at which
 to observe it. A language model given the same netlist diffs wrote 17 valid templates and killed none. Along the way, the programs the
 gate rejected exposed the root cause of a long-filtered BOOM division discrepancy: its divider ignores static rounding modes.
 \end{abstract}
@@ -176,13 +177,17 @@ path (344, 350, 362, 399, 400), the match type (369), the NAPOT mask bits (377, 
 record or in a register whose write a breakpoint skipped; the control's kills mostly show only in the final data region. The netlist
 explains the six left: two need execute breakpoints with range matches (346, 408), one a 4-byte NAPOT range (380), one a NAPOT breakpoint
 that fires in user mode (420), one only the debug-mode action, which the harness cannot enter (394), and one closes a combinational
-loop through the match result (398).
+loop through the match result (398). \emph{trigx2} adds exactly the first three: execute breakpoints with match~3 (${<}$ an
+instruction of the trip, so every earlier instruction traps) and match~2 (${\geq}$ an address the trip never reaches), and NAPOT
+ranges down to 4 bytes firing in user mode. It kills 20 of the 23: 346 and 408 on exactly the 10 programs with a range execute
+breakpoint, 420 only on programs with a user-mode NAPOT breakpoint. NAPOT breakpoints cost a price: 8 of 66 programs with one disagree
+with Spike on the bug-free Rocket, whose NAPOT mask covers at most 16 bytes; the gate drops them.
 
 \paragraph*{Rounding decisions} On the 34 floating-point survivors, \emph{fflx} kills six that \emph{fcvx} does not: two in the
 divider's rounding (115, 117) and one in its exponent path (125), two in its single-to-double input conversion (158, 159) and one in the
 double FMA's rounding mask (387). Together the two flag-isolating blocks kill 12 of the 34.
 
-In all, 33 survivors on the two cores fall to stimulus written from their sinks.
+In all, 36 survivors on the two cores fall to stimulus written from their sinks.
 
 \subsection{The rejected programs: BOOM's divider ignores static rounding modes}\label{sec:fdiv}
 All five programs the \emph{fflx} pool rejected differ from Spike in one \code{fdiv.s} result, by one ulp or as the largest finite
@@ -219,7 +224,7 @@ human-written, validated stimulus at what survives.
 
 \section{Conclusion}
 The name of an injected bug tells which wires were swapped; its sink tells what to drive and where to look. Generators written from
-sinks kill 33 survivors that a strong campaign left alive, each only on the programs that reach its sink.
+sinks kill 36 survivors that a strong campaign left alive, each only on the programs that reach its sink.
 
 \begin{thebibliography}{99}\footnotesize\setlength{\itemsep}{0pt}
 \bibitem{encarsia} M.~B\"olcskei, F.~Solt, K.~Ceesay-Seitz, K.~Razavi, ``Encarsia: Evaluating CPU fuzzers via automatic bug injection,'' in \emph{USENIX Security}, 2025.
