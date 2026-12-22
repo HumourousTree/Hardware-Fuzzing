@@ -17,6 +17,9 @@
 \usepackage[hidelinks]{hyperref}
 
 \input{generated/results.tex}
+\IfFileExists{generated/accounting.tex}{\input{generated/accounting.tex}}{}
+\IfFileExists{generated/timing_rocket.tex}{\input{generated/timing_rocket.tex}}{}
+\IfFileExists{generated/timing_boom.tex}{\input{generated/timing_boom.tex}}{}
 
 \newcommand{\code}[1]{\texttt{\detokenize{#1}}}
 \newcommand{\figpdf}[2]{\IfFileExists{#1}{\includegraphics[width=#2]{#1}}{\fbox{\parbox{#2}{\centering\scriptsize missing \detokenize{#1}}}}}
@@ -56,7 +59,7 @@ benchmark, where DifuzzRTL, ProcessorFuzz and Cascade have per-bug results, Benc
 ProcessorFuzz on Rocket (one bug short of Cascade) and exceeds all three on BOOM; LLM-written generator templates, derived only from measured ISA gaps and validated on the bug-free cores, raise detection to
 \the\numexpr\GenRocketFlashMix+\GenRocketFlashCond\relax{} and \the\numexpr\GenBoomFlashMix+\GenBoomFlashCond\relax{} of 30 and find
 \the\numexpr\GenRocketFlashBeyond+\GenBoomFlashBeyond\relax{} bugs none of the three detects, with a few free-tier requests and minutes
-per bug; setup sequences derived from model checking of never-activated bugs, and instruction kinds no generator emitted, find four bugs no fuzzer had found.
+per bug; setup sequences derived from model checking of never-activated bugs, and instruction kinds no generator emitted, find four bugs no fuzzer had found, for \AccOurs{} of the \AccActivatable{} activatable bugs; each remaining miss is diagnosed. A timing oracle against the bug-free RTL shows that \TimRocketTiming{} of \TimRocketMutants{} surviving Rocket mutants change only timing, and profiles written from each survivor's netlist sink kill 15 more.
 ChipFuzzer reports more (20 per core) with commercial models and 24\,h per bug. Every detection is replayed on its bug-free
 core; these checks exposed five Rocket and BOOM floating-point and CSR behaviours that differ from Spike and would otherwise have been
 reported as bugs, and applied to each program instead of filtering those behaviours they add a BOOM bug none of the three detects
@@ -103,6 +106,8 @@ mux-toggle, register-toggle), budgets and reference simulators, so a table that 
   \item A \textbf{head-to-head comparison on the 60 Rocket and BOOM bugs of Encarsia} against per-bug results of DifuzzRTL,
         ProcessorFuzz and Cascade and counts reported by ChipFuzzer, including \textbf{LLM-guided generation from measured ISA gaps}
         and \textbf{setup sequences from model-checking traces} (Sec.~\ref{sec:sota}), with an explicit account of where BenchFuzz falls short (Sec.~\ref{sec:capabilities}).
+  \item \textbf{Every miss explained} (Sec.~\ref{sec:misses}): a timing oracle against the bug-free RTL that separates timing-only
+        and counter-only mutants, and \textbf{diagnosis by sink}, whose profiles kill survivors the campaign left alive.
   \item A \textbf{dual-hart system with a replayable grant log} (Sec.~\ref{sec:dual}) and a \textbf{generator trained from
         scratch on mutant kills}, evaluated on held-out mutants and the published bugs (Sec.~\ref{sec:learned}).
 \end{itemize}
@@ -471,10 +476,9 @@ all 400 held-out runs, because random programs almost never multiply by an opera
 inductive equivalence of the whole core against the golden RTL in the harness configuration (proves golden against itself in about
 2\,min; 300\,s budget). \RepTplCertified{} accepted template patches are certified (identical or proven equivalent) and
 \RepTplNotProven{} are not proven; \RepTplWitnessed{} of the latter is refuted by a directed witness although it passed the held-out set.
-The other, for \code{mem_handshake_drop}, differs only at the top-level output \code{mem_la_write} (\RepInterfaceProven{} of the
-equivalence points proven): an \code{&&} turned into \code{||} asserts the look-ahead write strobe whenever the bus is idle, which no
-retirement record can show (\RepHuntMismatches{} mismatches in \RepHuntPrograms{} further programs). Repair results that rely on
-test suites, or on an oracle that observes only architectural state, should be read with both cases in mind.
+The other (\code{mem_handshake_drop}) differs only at the output \code{mem_la_write} (\RepInterfaceProven{} of the equivalence
+points proven): an \code{&&} turned \code{||} asserts the look-ahead write strobe on an idle bus, which no retirement record shows
+(\RepHuntMismatches{} mismatches in \RepHuntPrograms{} further programs).
 Of the five bugs the template search did not repair, one needs a deleted statement re-inserted; for the other four the correct
 template exists but ranked beyond the 30-candidate budget, because Ochiai ranks lines, not edits, and Verilator records no line
 coverage for continuous assignments. Choosing the edit is where an LLM is expected to add value.
@@ -516,18 +520,11 @@ mutations it falls from \LlmInfPlainPassOneCert{} to \LlmBlindPlainPassOneCert: 
 one patch of the archived Run~C campaign that removed a bug its failure did not implicate), while on unremarkable operator faults
 whose wrong line looks plausible the model does use the observed behaviour.
 
-\begin{figure}[t]
-\centering\figpdf{figures/fig_llm_campaign.pdf}{\columnwidth}
-\caption{Closed-loop campaign with five legacy bugs injected at once: bug-targeted programs failing before each repair attempt, and
-the outcome of the attempt. A fixed bug can unmask another (iterations 5 and 8).}\label{fig:llmcampaign}
-\end{figure}
-\paragraph*{The closed loop, re-run} We repeated the campaign with the current code and the pinned model (\CampModel, no fallback, no
-golden recovery): the five legacy bugs injected at once, \CampIters{} iterations, a repair attempt whenever a comparison fails and
-LLM stimulus expansion every eighth iteration. All five bugs were removed by iteration \CampLastRepairIter{} (Fig.~\ref{fig:llmcampaign}) with \CampRepairs{} accepted
-patches, \CampRolledBack{} rolled-back candidate and \CampExhausted{} iterations in which every attempt was rejected by the gates, using
-\CampRepairRequests{} repair requests. Yosys
-proves the final RTL equivalent to the golden core (\CampFinalVerdict), although it is not textually identical, so the loop's own gates
-were sufficient here. Only \CampGemAccepted{} of \CampGemAttempts{} LLM-written stimulus programs (\CampGemValidPct\%) passed the validator.
+\paragraph*{The closed loop, re-run} With the pinned model (\CampModel, no fallback, no golden recovery) and the five legacy bugs
+injected at once, all five were removed by iteration \CampLastRepairIter{} of \CampIters{} (a fixed bug twice unmasked another), with
+\CampRepairs{} accepted patches, \CampRolledBack{} rolled back and \CampRepairRequests{} repair requests; Yosys proves the final RTL
+equivalent to the golden core (\CampFinalVerdict). Only \CampGemAccepted{} of \CampGemAttempts{} LLM-written stimulus programs
+(\CampGemValidPct\%) passed the validator.
 
 \subsection{RQ6: Unified coverage and instruction skew}\label{sec:rq6}
 \begin{table}[t]
@@ -750,9 +747,9 @@ outcome: on Rocket, the cheap model's templates add one mix-up and one condition
 model's templates find \GenRocketFlashMix{} mix-ups, almost the \GenRocketExtMix{} of the hand-designed extension; on BOOM, where the
 hand-designed extension adds nothing, they find a broken conditional in a branch queue that no published fuzzer and none of our other
 generators detects (on all five seeds, as a hang of the buggy core). The architecture thus works from a few
-free-tier requests, and its benefit grows with the model. Naming the modules where training mutants survive does not help
-(Rocket/BOOM bugs \TplRocketTgt/\TplBoomTgt{} vs \TplRocketCtl/\TplBoomCtl{} for an equal-budget control).
-Activation monitors locate the gap: \ActCondNeverPct\% of unkilled conditionals are never activated (\BmcNeverImp/\BmcNever{} never can be), \ActMixStuckPct\% of mix-ups are, then masked.
+free-tier requests, and its benefit grows with the model; naming the modules where training mutants survive does not help
+(\TplRocketTgt/\TplBoomTgt{} vs \TplRocketCtl/\TplBoomCtl{} bugs for an equal-budget control). Activation monitors locate the gap:
+\ActCondNeverPct\% of unkilled conditionals are never activated (\BmcNeverImp/\BmcNever{} never can be), \ActMixStuckPct\% of mix-ups are, then masked.
 
 \paragraph*{Setup sequences} Model-checking traces of the activatable but never-activated conditionals (\BmcNeverPossRocket/\BmcNeverPossBoom{}
 on Rocket/BOOM) name the state they need. A \emph{setup} profile adds it to the extension: U/S round trips
@@ -777,6 +774,32 @@ written from measured ISA gaps (two models), the hand-designed extension, and th
 ProcessorFuzz and Cascade detects (M: mix-up, C: conditional).}\label{tab:llmgen}
 \gen{tab_llmgen.tex}
 \end{table*}
+
+\subsection{Why the remaining bugs are missed}\label{sec:misses}
+With the extensions above, BenchFuzz detects \AccRocketOurs{} of the \AccRocketActivatable{} activatable Rocket bugs and \AccBoomOurs{}
+of the \AccBoomActivatable{} BOOM bugs (DifuzzRTL \AccRocketDifuzzRTL/\AccBoomDifuzzRTL, ProcessorFuzz
+\AccRocketProcessorFuzz/\AccBoomProcessorFuzz, Cascade \AccRocketCascade/\AccBoomCascade), \AccBeyond{} of them detected by no
+published fuzzer. Each of the three misses is activated, reaches its module's outputs in 3--4 of 356--360 programs and is masked
+there: Rocket C13 changes the expansion of a compressed HINT, whose write to \code{x0} is discarded; BOOM M13 clears an issue slot's
+\code{bypassable} bit; BOOM C5 resets an idle branch-queue pointer.
+
+\paragraph*{Timing oracle} An ISA model sees what a program computes, not when it finishes. Against the bug-free RTL, the cycle and
+retired-instruction counts read before the final dump are deterministic, so a mutant that differs only there is \emph{timing-only}. Of
+the \TimRocketMutants{} Rocket factory mix-ups that every pool activates and none kills, \TimRocketTiming{} are timing-only
+(\TimRocketMulDivTiming{} are divider early-out changes that make a division slower, not wrong), \TimRocketArch{} die
+architecturally, and in the other \TimRocketNone{} the effect stops inside the module (\TimRocketNoneInModule) or is masked
+downstream (\TimRocketNonePropagated); no kill occurs without propagation. On BOOM \TimBoomTiming{} of \TimBoomMutants{} is
+timing-only, but one makes the ROB miscount retired instructions with every value and the cycle count intact: a functional bug in
+\code{minstret} that no fuzzer comparing with an ISA model can see. None of the three published misses differs in timing.
+
+\paragraph*{Diagnosis by sink} A mutant's name says which signals were swapped, not what the swap reaches. Following the buggy
+wire's forward cone to the first register, output or submodule input (its \emph{sink}) puts 13 Rocket survivors in PMP state, where a
+search of the names finds 6. Profiles written from the sinks (fault regions on any PMP entry, configuration read-back, locked
+entries) kill seven, each only on programs that touch the entry field its sink names; the old PMP profile kills none of five of them in
+240 programs, and over all 134 survivors the new one kills nothing unexplained. A block for the mstatus fields TVM, SUM and MXR kills
+two more. On BOOM the largest group's sink is the FP exception flags, which are sticky: a block that clears \code{fflags}, converts one
+edge-case operand and reads the flags at once kills 6 of 34 FP survivors; the FP boundary-value profile kills none on the same seed.
+Given the same diffs of 24 Rocket survivors, \LlmModel{} wrote 17 valid templates that kill none: it names the unit, not the setup.
 
 \subsection{A small generator trained on mutant kills}\label{sec:learned}
 GoldenFuzz and Lyra train generators from scratch on coverage~\cite{goldenfuzz,lyra}; we train one on \emph{kills}, the signal
@@ -849,12 +872,9 @@ $\SetupFpDevBoomDelta\,[\SetupFpDevBoomLo,\SetupFpDevBoomHi]$ vs the generators;
 (120 programs each of base, LLM templates and setup) keeps both: \SetupMixRocketKilled{} and \SetupMixBoomKilled{} killed,
 $\SetupMixRocketDelta\,[\SetupMixRocketLo,\SetupMixRocketHi]$ and $\SetupMixBoomDelta\,[\SetupMixBoomLo,\SetupMixBoomHi]$.
 
-We also tried telling the model where the bug is. Diffing every mutant against its bug-free netlist locates it to a module
-(all 60 published bugs, 1,577 of 1,595 training and development mutants), and a control token per module class conditions training
-and sampling. The model barely uses the token: conditioning on the right module changes the likelihood of a killer by
-$\pm0.05$ nats per program, and the samples' instruction mix is the same for every module, even with classifier-free guidance. Samples for a mutant's module kill Rocket development mutants slightly more often than untargeted ones
-($+1.4$ points per program, $[+0.3,+2.7]$, almost all in the multiplier--divider), but not the published bugs (17 either way):
-the same programs kill mutants in many modules, so kills of random programs carry little information about location.
+Telling the model where the bug is (a control token per module class, from a netlist diff that locates all 60 published bugs) does
+not help: conditioning changes a killer's likelihood by $\pm0.05$ nats per program, the instruction mix is the same for every module,
+and targeted samples kill the published bugs no more often (17 either way); kills of random programs carry little location information.
 
 \subsection{Soundness: what calibration and replay caught}\label{sec:soundness}
 \begin{figure}[t]
@@ -871,9 +891,8 @@ double-precision division disagrees with Spike in every rounding mode (last-bit 
 illegal-instruction exception; (4)~BOOM's single-precision division disagrees on operands that LLM templates produce (14 and 16
 rejected detections in two runs); and (5)~a handful of behaviours the ISA leaves to the implementation (reset value of
 \code{mstatus.MPP}, \code{mtval} after \code{ebreak}, WARL widths, conservative \code{FS} dirtiness, Spike's always-pending timer).
-(2)--(4) are deviations of the BOOM version Encarsia and Cascade use; minimal reproducers confirm (1) and (3). We first filtered them on
-the affected core (Cascade likewise excludes FP division on BOOM~\cite{encarsia}), which also hides bugs that need these
-instructions. Calibration found (2), (3) and (5); (1) and (4) appeared only in replay, which is why every reported program is replayed.
+(2)--(4) are deviations of the BOOM version Encarsia and Cascade use (minimal reproducers confirm (1) and (3)); we first filtered them
+on the affected core, as Cascade excludes FP division on BOOM~\cite{encarsia}, which also hides bugs needing these instructions. Calibration found (2), (3) and (5); (1) and (4) appeared only in replay, which is why every reported program is replayed.
 Calibrating the setup profile (Sec.~\ref{sec:llmgen}) found six more: Spike lacks Zicntr, reads \code{mcountinhibit} as zero,
 applies the debug specification's breakpoint re-entrancy rule and matches breakpoints on any byte; Rocket keeps \code{medeleg}
 bit~0; BOOM's data breakpoints never fire.
@@ -944,31 +963,20 @@ PicoRV32 only; multiple harts are covered only by a two-hart PicoRV32 system wit
 TurboFuzz shows that the host--FPGA link, not the DUT, limits FPGA-assisted fuzzers, and therefore places generation, execution,
 checking and coverage collection on one Zynq UltraScale+ device~\cite{turbofuzz}. We plan the same split in three stages.
 
-\paragraph*{Stage A (done)} The software loop of this paper, which remains the triage environment: minimisation, localisation and repair
-need full visibility and are run only on failures.
-
-\paragraph*{Stage B: DUT farm in the PL} Yosys \code{synth_xilinx -family xcup} maps PicoRV32 in our configuration to \SynLuts{} LUTs,
-\SynFfs{} flip-flops, \SynDsp{} DSP48E2 and \SynLutram{} LUTRAM primitives (pre place-and-route), \SynLutPct\% of the LUTs of the
-XCZU19EG that TurboFuzz used. Each DUT instance gets an RVFI capture FIFO and hardware coverage counters (one bit per Verilator line point
-that we found reachable is enough, because Sec.~\ref{sec:rq2} shows the rest is configuration-dead). The PS (Cortex-A53) runs the corpus
-manager and a native port of the reference model; the PL streams only mismatching retirement windows and coverage bitmaps over AXI.
-
-\paragraph*{Stage C: on-chip generation and self-checking} Following TurboFuzz, the generator moves into the PL and the oracle changes from
-lockstep comparison to self-checking programs (Cascade-style entanglement, or a signature register compared with the PS reference
-asynchronously), so that the PS is involved only for failures. The host keeps LLM-guided generation of seeds and the repair loop; a repaired
-RTL needs re-synthesis (minutes to hours), so repair is always validated in software first.
-
-\paragraph*{Risks} PS--PL bandwidth and latency, coverage-counter area, the translation of on-chip coverage to the metrics of
-Sec.~\ref{sec:metrics}, and the loss of observability, which is why every failure is replayed in the software loop. No throughput figure
-is claimed until measured.
+\paragraph*{Stages} (A, done) The software loop of this paper remains the triage environment: minimisation, localisation and
+repair need full visibility and run only on failures. (B) A DUT farm in the PL: Yosys \code{synth_xilinx -family xcup} maps PicoRV32
+in our configuration to \SynLuts{} LUTs, \SynFfs{} flip-flops, \SynDsp{} DSP48E2 and \SynLutram{} LUTRAM primitives (pre place-and-route),
+\SynLutPct\% of the LUTs of the XCZU19EG that TurboFuzz used, each instance with an RVFI capture FIFO and hardware coverage counters; the
+PS runs the corpus manager and a native reference model, and only mismatching retirement windows and coverage bitmaps cross AXI.
+(C) Following TurboFuzz, generation moves into the PL and the oracle becomes self-checking (entanglement or a signature register), so
+the PS sees only failures. Risks are PS--PL bandwidth, counter area and lost observability (hence software replay of every failure); no throughput is claimed.
 
 %% =====================================================================
 \section{Threats to Validity}\label{sec:threats}
 %% =====================================================================
 \looseness=-1 \emph{Internal.} The generators are our re-implementations of published strategies; tuning them differently could change the ranking.
-Budgets are counted in programs; seconds were measured with seven processes sharing eight cores. The template-repair baseline uses
-generic operators, but they were chosen knowing the bug classes of the suite. The held-out set detects overfitting only as far as random
-programs exercise the patched logic.
+The template-repair baseline uses
+generic operators chosen knowing the suite's bug classes; held-out programs catch overfitting only where they exercise the patch.
 \emph{Construct.} RTL coverage counts Verilator points, which differ from the condition coverage of the literature; the functional
 covergroups are our own; $C_U$ depends on weights. Detection means a lockstep mismatch on the RV32IM subset; bugs outside it (CSR,
 interrupts, compressed ISA) are invisible by construction.
@@ -977,32 +985,27 @@ deviation. The Rocket and BOOM comparison (Sec.~\ref{sec:sota}) uses an end-stat
 24\,h runs, a hand-designed extension written after the Rocket misses were analysed, and, on Rocket and in most BOOM
 tables, filters for core deviations that also hide bugs needing those instructions (gate mode removes
 the filter at the cost of skipped programs); ChipFuzzer's counts are aggregate and unverifiable per bug.
-\emph{Learned generator.} Unkilled mutants not proven equivalent may still be;
-the development split chooses nothing yet, so it is effectively a second test set; fine-tuning runs before the harness fixes of
-Sec.~\ref{sec:learned} trained on partly truncated bodies, which may have
-weakened them; the one published-bug difference rests on two samples; the location result covers one way of conditioning
-and one 11M model.
+\emph{Learned generator.} Unkilled mutants not proven equivalent may still be; the development split is effectively a second test
+set; early fine-tuning runs trained on partly truncated bodies; the location result covers one conditioning and one 11M model.
+\emph{Misses.} Timing-only verdicts rest on finite pools; the sink profiles were written after the diagnosis (same-seed controls show the mechanism kills).
 \emph{Dual hart.} One small in-order core pair, one atomic, sequential consistency by construction, and ten injected bugs of our own.
-\emph{LLM.} The pass@$k$ results use one small free-tier model (\LlmModel), five samples per bug and one prompt format; the stronger
-model (\LlmStrongModel) has so far covered only \LlmStrongBugs{} bugs because of its daily quota, and provider-side model updates make exact replication impossible. The
-injected bugs and PicoRV32 itself are public, so the model may have seen the golden code; the blind control bounds how much repair
-needs the failure, not how much it relies on memorisation. The archived Run~C numbers come from one campaign whose model changed during the run.
+\emph{LLM.} pass@$k$ uses one small free-tier model (\LlmModel), five samples per bug and one prompt format (\LlmStrongModel{} covered \LlmStrongBugs{} bugs), and
+provider-side updates prevent exact replication. PicoRV32 and the injected
+bugs are public, so the model may have seen the golden code; the blind control bounds how much repair needs the failure, not memorisation.
 
 %% =====================================================================
 \section{Conclusion}
 %% =====================================================================
-\looseness=-1 Three results stand out. First, soundness has to be measured, not assumed: on PicoRV32 a carefully specified lockstep oracle
-raises no false alarm on upstream RTL, and on Rocket and BOOM calibration and replay exposed five core behaviours that differ from
-Spike and would otherwise have been reported as bugs. Second, detection is not the end of verification: delta debugging shrinks
-failures to a few instructions, a template search finds gate-passing patches for most bugs but two of them are wrong, and only formal
-certification separates them; measured that way, a free-tier LLM repairs more bugs than the template search with no wrong patch.
-Third, on the 60 Rocket and BOOM bugs of Encarsia, the instruction classes a generator emits matter more than its feedback: a random
-generator with a calibrated, replayed oracle matches DifuzzRTL and ProcessorFuzz on Rocket and exceeds all three published fuzzers on
-BOOM, and LLM-written templates
-derived only from measured ISA gaps nearly match a hand-designed extension and find bugs none of them reports. ChipFuzzer still reports more bugs per core, and our loop is far slower than FPGA fuzzers. A replayable arbiter log lets delta debugging
-shrink timing-sensitive dual-hart failures, and a generator trained on mutant kills matches, but does not beat, its teachers. Rewarding activation did not help, but building the state that model-checking traces of never-activated bugs
-name did: with self-checked counters and rare instruction kinds it found four bugs no fuzzer had found. The next steps are passive per-instruction checking, faster reference
-simulation, and the FPGA stages (Sec.~\ref{sec:fpga}).
+\looseness=-1 Three results stand out. First, soundness has to be measured, not assumed: a carefully specified lockstep oracle
+raises no false alarm on upstream PicoRV32, and on Rocket and BOOM calibration and replay exposed core behaviours that differ from Spike
+and would otherwise have been reported as bugs. Second, detection is not the end of verification: delta debugging shrinks failures to a
+few instructions, and only formal certification separates correct patches from test-passing wrong ones; measured that way, a free-tier
+LLM repairs more bugs than a template search, with no wrong patch. Third, on Encarsia's 60 Rocket and BOOM bugs, the instruction
+classes and machine state a generator reaches matter more than its feedback or training: a random generator with a calibrated, replayed
+oracle matches or exceeds the published fuzzers, setup sequences, self-checked counters and rare instruction kinds read off diagnoses
+find bugs no fuzzer had found, and every remaining miss is explained, by timing-only effects or by masking, or falls to stimulus written
+from the state its change reaches. ChipFuzzer still reports more bugs per core, and our loop is far slower than FPGA fuzzers; next are
+passive per-instruction checking, faster reference simulation and the FPGA stages (Sec.~\ref{sec:fpga}).
 
 \section*{Artifact}
 {\sloppy
