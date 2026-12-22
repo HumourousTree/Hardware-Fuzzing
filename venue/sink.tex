@@ -181,7 +181,8 @@ loop through the match result (398). \emph{trigx2} adds exactly the first three:
 instruction of the trip, so every earlier instruction traps) and match~2 (${\geq}$ an address the trip never reaches), and NAPOT
 ranges down to 4 bytes firing in user mode. It kills 20 of the 23: 346 and 408 on exactly the 10 programs with a range execute
 breakpoint, 420 only on programs with a user-mode NAPOT breakpoint. NAPOT breakpoints cost a price: 8 of 66 programs with one disagree
-with Spike on the bug-free Rocket, whose NAPOT mask covers at most 16 bytes; the gate drops them.
+with Spike on the bug-free Rocket, whose NAPOT mask covers at most 16 bytes; the gate drops them. On 45 survivors outside the breakpoint unit (40 drawn at
+random), \emph{trigx} kills nothing.
 
 \paragraph*{Rounding decisions} On the 34 floating-point survivors, \emph{fflx} kills six that \emph{fcvx} does not: two in the
 divider's rounding (115, 117) and one in its exponent path (125), two in its single-to-double input conversion (158, 159) and one in the
