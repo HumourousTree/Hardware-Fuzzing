@@ -234,7 +234,7 @@ code, exceptions or machine-mode CSRs, which the hand-designed extension adds; R
 kinds named by netlist diffs, Rocket C4 the setup sequences, BOOM C8 a counter predicate, BOOM C4 an LLM-written template, and BOOM M3
 floating-point division, which BOOM gets wrong under static rounding modes: either the gate mode that re-checks every mismatch on the
 bug-free core, or divisions written with the dynamic mode. The filter also hides factory mutants: with dynamic-mode divisions and
-square roots, 9 of the 13 survivors in BOOM's divide unit die, 7 only on programs with an instruction the filter had removed. The remaining three are diagnosed (Table~\ref{tab:acc}): each is activated, reaches its module's outputs in a few
+square roots, 12 of the 16 survivors in BOOM's divide unit die, 7 only on programs with an instruction the filter had removed. The remaining three are diagnosed (Table~\ref{tab:acc}): each is activated, reaches its module's outputs in a few
 programs, and is masked before any architectural or timing effect. Rocket C13 changes the expansion of a compressed HINT, whose write
 to \code{x0} the register file discards; BOOM M13 clears an issue slot's \code{bypassable} bit, which our earlier reading of the
 RTL took for a timing change, but the cycle count never differs; BOOM C5 resets an idle branch-queue pointer and is activated by only

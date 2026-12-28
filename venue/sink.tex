@@ -42,7 +42,7 @@ and user-mode NAPOT ranges) kill four more, each on exactly the programs with th
 that does kills 9 of them, the old setup none. In Rocket's instruction buffer, three survivors no pool had killed have as sinks the fetch-fault bits of an instruction's halves; no generator ever split an instruction across a PMP boundary, and one that does kills all three on every such program, the PMP generator none. In all, 52 survivors fall. The sink names both the state to drive and the point at which
 to observe it. A language model given the same netlist diffs wrote 17 valid templates and killed none. Along the way, the programs the
 gate rejected exposed the root cause of a long-filtered BOOM division discrepancy: its divider ignores static rounding modes. The
-filter was hiding bugs: with divisions and square roots in the dynamic mode, 9 of the 13 survivors in the divider die, 7 of them
+filter was hiding bugs: with divisions and square roots in the dynamic mode, 12 of the 16 survivors in the divider die, 7 of them
 only on programs with the square roots or double divisions that no BOOM program had contained.
 \end{abstract}
 
@@ -259,12 +259,13 @@ and Cascade miss and which we had found only by re-checking every mismatch on th
 confirmed on its own bug-free reference. (Single precision shows a second, smaller discrepancy that we have not isolated.)
 
 \paragraph*{What the filter hid} No BOOM pool before contained a square root or \code{fdiv.d}: the filter rewrites the one,
-and no generator emits the other. 13 survivors sit in the divide/square-root unit or its decoder. On them, the dynamic-mode
-pool (seed 49, 79 programs, 22 with a division or square root) kills 9, every kill on a program with a division or square
-root; \emph{fflx} on the same seed, whose only divisions are 12 \code{fdiv.s}, kills 2 of them. The other 7 die only with the
+and no generator emits the other. 16 survivors sit in the divide/square-root unit, its multiplier or its decoder. On them, the
+dynamic-mode pool (seed 49, 79 programs, 22 with a division or square root) kills 12, every kill on a program with a division
+or square root; \emph{fflx} on the same seed, whose only divisions are 12 \code{fdiv.s}, kills 5 of them (the multiplier's three
+and two others). The other 7 die only with the
 removed instructions: two (the unit's destination register and the square root's valid signal) hang on exactly the 10
 programs with a square root, two decoder mutants die on exactly the 4 with \code{fsqrt.s}, one on exactly the 8 with
-\code{fdiv.d}. On a second seed the same 9 die with the same pattern, and one more on a program with \code{fdiv.d}. They
+\code{fdiv.d}. On a second seed (the 13 outside the multiplier) the same 9 die with the same pattern, and one more on a program with \code{fdiv.d}. They
 were survivors of the filter, not of the generators.
 
 \section{Can a Language Model Read the Diff?}\label{sec:llm}
