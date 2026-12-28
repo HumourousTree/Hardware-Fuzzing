@@ -903,8 +903,8 @@ re-run every mismatch at once on the bug's bug-free core; it counts only if that
 bug-free core disagrees are skipped and counted (\GateBoomSkipPct\% on BOOM). On BOOM this finds \the\numexpr\GateBoomUnionMix+\GateBoomUnionCond\relax{}
 of 30 bugs against \the\numexpr\FiltBoomUnionMix+\FiltBoomUnionCond\relax{} with the filter (Table~\ref{tab:gate}), all
 \GateBoomDetConfirmed{} detections confirmed by replay and none lost. The gain is mix-up~3 (\GateBoomGained), an FP division
-whose result is zero, which none of DifuzzRTL, ProcessorFuzz and Cascade detects; every profile finds it on 5/5 seeds;
-dynamic-mode divisions find it in filter mode too (2 of 79 programs, confirmed). With it, \GateBoomBeyond{} BOOM bugs (\GateBoomBeyondList) are beyond all three. On Rocket it is
+whose result is zero, which none of DifuzzRTL, ProcessorFuzz and Cascade detects (every profile, 5/5 seeds);
+dynamic-mode divisions find it in filter mode too (2 of 79 programs, confirmed) and kill 9 of 13 divider survivors. With it, \GateBoomBeyond{} BOOM bugs (\GateBoomBeyondList) are beyond all three. On Rocket it is
 \GateRocketSame{} to the filter at equal budget (\GateRocketDisagree{} disagreements in \GateRocketKPrograms{} programs).
 \begin{table}[t]
 \centering\scriptsize
