@@ -239,7 +239,9 @@ dynamic mode \code{frm} instead of the instruction's. A direct test confirms it:
 on 44 of 48 programs whose static modes differ from \code{frm} and on none of 48 whose modes agree. This is the ``known'' BOOM division
 issue that Cascade and earlier \sys{} versions avoid by removing double-precision division~\cite{encarsia}. Writing divisions with
 the dynamic mode makes them usable again: of 120 programs with \code{fdiv.d} allowed, 11 disagree with Spike as generated and 1 with
-every division rewritten to \code{dyn}. (Single precision shows a second, smaller discrepancy that we have not isolated.)
+every division rewritten to \code{dyn}. The published BOOM bug M3, a division whose result is zero, which DifuzzRTL, ProcessorFuzz
+and Cascade miss and which we had found only by re-checking every mismatch on the bug-free core, now falls to two such programs, both
+confirmed on its own bug-free reference. (Single precision shows a second, smaller discrepancy that we have not isolated.)
 
 \section{Can a Language Model Read the Diff?}\label{sec:llm}
 To test whether the step from diff to stimulus can be automated, we gave \code{gemini-3.5-flash-lite} the diff of 24 seeded-random
