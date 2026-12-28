@@ -178,7 +178,7 @@ Rocket & PMP state & 13 & \emph{pmpx}, \emph{pmpl} & 7 (7) & \emph{pmp}: 0 of 5,
 Rocket & mstatus TVM, SUM, MXR & 12 & \emph{mstx} & 2 (2) & --- & 0 & each only where its field is set\\
 Rocket & breakpoint unit & 23 & \emph{trigx}, \emph{trigx2} & 21 (16) & setup: 5 & 0; 7, 11 & 45 survivors: 0\\
 Rocket & compressed expander & 14 & \emph{rvcx} & 9 (9) & setup: 0 & 0 & 30 survivors: 0; second seed: same 9\\
-Rocket & instruction buffer & 29 & \emph{pmps} & 4 (3) & \emph{pmpx}: 0 & 0 & 30 survivors: none unexplained\\
+Rocket & instruction buffer & 29 & \emph{pmps} & 4 (3) & \emph{pmpx}: 0 & 0 & 30 survivors: none unexplained; second seed: same 4\\
 BOOM & FP conversion flags & 34 & \emph{fcvx} & 6 (6) & \emph{setupfp}: 0 & 0 & 38 survivors: 0\\
 BOOM & FP rounding, division & 34 & \emph{fflx}, \emph{fflxd} & 9 (9) & \emph{setupfp}: 0 & 5; 1 & second seed: 7 of 8\\
 \midrule
@@ -244,7 +244,8 @@ executes the compressed instruction whose expansion is wrong. No instruction-buf
 \paragraph*{Straddling fetch faults} Of the 80 \emph{pmps} programs (seed 53, none dropped), 26 contain a straddling
 instruction. Over the 29 instruction-buffer survivors, 629 (the buffered entry's access-fault bit), 630 (the first half's) and 648
 (the second half's) die on all 26 and on no other program; none had died in any earlier pool. 571, also a second-half bit, dies on 12
-of the 26; it had died only incidentally before. \emph{pmpx} with the same seed kills none of the four. Propagation out of the buffer
+of the 26; it had died only incidentally before. On a second seed all four die again, the three on all 21 straddling programs
+and on no other. \emph{pmpx} with the same seed kills none of the four. Propagation out of the buffer
 rises to match, e.g.\ from 3 to 27 programs for 629 and 630. Three mutants replace the page-fault bit of a parcel the buffer holds back (567, 657, 660); instructions
 straddling into an invalid page do not kill them, and the bit presumably never reaches an executed instruction, since the
 faulting packet's first instruction traps first. The nine branch-predictor-metadata mutants change at most timing. On 30 other survivors drawn at random,
