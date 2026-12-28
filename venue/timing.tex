@@ -170,7 +170,8 @@ floating-point units (conversion, rounding, fused multiply-add, division), 14 in
 only the commit trace reads, and 6 in integer multiply and divide. An out-of-order core hides latency that an in-order one exposes, so
 the contrast is plausible; the BOOM survivors are a stimulus question, not an oracle one. (A companion study~\cite{sinkpaper} shows
 that many of the floating-point ones only change exception flags, which are sticky, and kills them by isolating the flags around each
-conversion. Six of the not-activated ones sit in the divider and its multiplier: no BOOM pool had a square root or \code{fdiv.d},
+conversion. Of the eight BOOM mix-ups that the earlier pools never activated, six sit in the divider and its multiplier: no
+BOOM pool had a square root or \code{fdiv.d},
 which fuzzers filter out because BOOM's divider ignores static rounding modes; written in the dynamic mode, these instructions kill
 12 of the 16 divider survivors.)
 
