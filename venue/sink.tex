@@ -102,7 +102,8 @@ module to the core's ports. Outside the core it runs on the whole SoC, from the 
 reaches the chip's ports, a blackbox, a print cell or any input of the core. Bits are merged and every cell input reaches every
 output, so the query over-approximates. One answer is therefore sound: a mutant that reaches no read core output computes the
 reference's outputs on every program. Over all 828 Rocket and 906 BOOM factory mix-ups (about a second each), none of the 393 that a
-program kills is flagged. 30 of the 136 BOOM survivors are flagged:
+program kills is flagged. None of Encarsia's 60 published bugs, each shown observable with JasperGold, is flagged either. 30 of
+the 136 BOOM survivors are flagged:
 \begin{itemize}
 \item 14 sit in the reorder buffer's debug instruction memory, whose wrapper has no output port.
 \item 12 corrupt a micro-op tag bit (\code{fp_val}, \code{is_amo}, \code{mem_signed}) on a port that the receiving module never
