@@ -113,7 +113,10 @@ the 136 BOOM survivors are flagged:
 \item Two never leave their module.
 \end{itemize}
 One Rocket survivor is flagged. The module-level formal equivalence check proved none of the 30, since they do differ at their
-module's ports. No stimulus can kill them, and they belong out of the denominator.
+module's ports. No stimulus can kill them, and they belong out of the denominator. On the 154 BOOM mix-ups that no program kills
+and that the formal check examined (1.1 CPU-hours), the query proves 56 unkillable in about three minutes, and the proof 27; 32
+of the 56 are ones the proof left open. On Rocket's 212 (8.1 CPU-hours) the counts are 16 and 19, 20 together: Rocket's
+equivalent mutants are mostly functional, BOOM's mostly structural.
 
 \begin{table}[t]
 \centering\scriptsize\setlength{\tabcolsep}{2pt}

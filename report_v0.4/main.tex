@@ -801,7 +801,7 @@ edge-case operand and reads the flags kills 6 of 34 FP survivors, one around a r
 6 others, dynamic-mode divisions 3, compares and min/max 3; the FP boundary-value profile kills none. Compressed loads and stores, which no
 profile emitted, kill 9 of 14 expander survivors, fetches straddling a PMP boundary 3 in the fetch buffer.  Breakpoints written from the sinks kill 21 of 23
 breakpoint-unit survivors, 16 for the first time. \LlmModel{} templates from 24 survivors' diffs kill none. Followed to
-the core outputs the SoC reads, the cone proves 30 BOOM survivors unkillable.
+the core outputs the SoC reads, the cone proves 30 BOOM survivors unkillable; of 154 unkilled mix-ups it proves 56, formal equivalence 27.
 
 \subsection{A small generator trained on mutant kills}\label{sec:learned}
 GoldenFuzz and Lyra train generators from scratch on coverage~\cite{goldenfuzz,lyra}; we train one on \emph{kills}, the signal
@@ -811,16 +811,16 @@ sample 400 per core and class (395 for Rocket conditionals), drop duplicates by 
 published bug, which stays held out. 15\% of the mutants form a development split. We patched and reported
 upstream a crash in the injector's conditional pass.
 \emph{Labels.} Every mutant is simulated against 360 gated programs per core (120 each from the random, extended and LLM-template
-generators; Spike and the bug-free core agree and stop), so a program cannot ``kill'' by hanging or by an implementation-defined
-difference: 183 and 112 Rocket and 210 and 62 BOOM mutants (mix-up, conditional) are killed; the rest are unkilled, never training targets.
+generators; Spike and the bug-free core agree and stop), so no program ``kills'' by hanging or by implementation-defined
+behaviour: 183 and 112 Rocket and 210 and 62 BOOM mutants (mix-up, conditional) are killed; the rest are unkilled, never training targets.
 A module-level Yosys proof (each \code{\$pmux} read first-match, as simulated) shows \EqProven{} of the \EqUnkilled{} unkilled
 equivalent (\EqDevRocket{} and \EqDevBoom{} development mutants), none of the \EqPublished{} published bugs. \emph{Model.} Program bodies are tokenised by ISA field (mnemonic, register, CSR, rounding
-mode, label, immediates as sign and hex digits; 607 tokens, lossless) and placed in the same harness as every generator. A decoder
+mode, label, immediates as sign and hex digits; 607 tokens, lossless) in the same harness as every generator. A decoder
 with 11M or 85M parameters is pretrained on 400k generator bodies (127M tokens), fine-tuned on pool programs weighted by the training
-mutants they kill, then preference-optimised (DPO) on killer/non-killer pairs. \emph{Decoding} is constrained by an ISA grammar derived from the generators
+mutants they kill, then DPO-tuned on killer/non-killer pairs. \emph{Decoding} is constrained by an ISA grammar derived from the generators
 (operand signatures, immediate ranges with a lookahead that never dead-ends, register sets of compressed instructions, the harness
-rules); it accepts all unseen generator bodies, and with it every sample assembles (4{,}608 of 4{,}608 per model) against 90.6--92.6\%
-without it, at about 10\% extra decoding time.
+rules); it accepts all unseen generator bodies, and with it every sample assembles (all 4{,}608 per model) against 90.6--92.6\%
+without it, at about 10\% extra time.
 
 \begin{table}[t]
 \centering\scriptsize
