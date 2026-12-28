@@ -207,7 +207,7 @@ the same instruction-buffer cell, whose sink is the exception bit of an instruct
 each only on programs that set that field, and none of the other ten. On BOOM's three CSR-file survivors, \emph{tsrx}
 kills 670 on 21 programs (25 on a second seed), each with a TSR block; the setup profile on the same seed kills none. Not every sink yields a kill: for three Rocket survivors whose
 sinks are the privilege state the xRET logic writes, trips entered with \code{sret} from machine mode and MPRV-translated accesses
-(no program dropped) kill none of the 52 CSR-file and pipeline survivors that earlier pools had not killed; one of the three is
+(no program dropped) kill 2 of the 52 CSR-file and pipeline survivors, both killed by earlier pools; one of the three is
 activated on every program and never leaves the CSR file.
 
 \paragraph*{Floating point (BOOM)} On the 34 floating-point survivors (80 programs each, seed 40), \emph{fcvx} kills six: 253 (9
