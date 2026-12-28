@@ -155,6 +155,29 @@ No generator except \emph{fflx} needed an exception to agree with Spike: their p
 (Sec.~\ref{sec:fdiv}).
 
 \section{Evaluation}\label{sec:eval}
+\begin{table*}[t]
+\centering\scriptsize\setlength{\tabcolsep}{3pt}
+\caption{Every generator written from sinks. Killed: survivors killed (80 programs per seed unless noted); new: not killed by any
+earlier pool. Control: the previous generator with the same seed and harness. Dropped: pool programs on which the bug-free core
+disagrees with Spike. Elsewhere: survivors outside the target group run with the same pool.}\label{tab:all}
+\begin{tabular}{llrlrlll}
+\toprule
+core & sink group & survivors & generator & killed (new) & control & dropped & elsewhere / second seed\\
+\midrule
+Rocket & PMP state & 13 & \emph{pmpx}, \emph{pmpl} & 7 (7) & \emph{pmp}: 0 of 5, 240 programs & 0 & 134 survivors: none unexplained\\
+Rocket & mstatus TVM, SUM, MXR & 12 & \emph{mstx} & 2 (2) & --- & 0 & each only where its field is set\\
+Rocket & breakpoint unit & 23 & \emph{trigx}, \emph{trigx2} & 20 (15) & setup: 5 & 0; 7 & 45 survivors: 0\\
+Rocket & compressed expander & 14 & \emph{rvcx} & 9 (9) & setup: 0 & 0 & 30 survivors: 0; second seed: same 9\\
+BOOM & FP conversion flags & 34 & \emph{fcvx} & 6 (6) & \emph{setupfp}: 0 & 0 & 38 survivors: 0\\
+BOOM & FP rounding, division & 34 & \emph{fflx}, \emph{fflxd} & 9 (9) & \emph{setupfp}: 0 & 5; 1 & second seed: 7 of 8\\
+\midrule
+all & & & & 53 (48) & & &\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+Table~\ref{tab:all} summarises the generators; the paragraphs below give the details.
+
 \paragraph*{PMP} Over 240 programs per generator (seeds 31 and 32), \emph{pmpx} kills 446 (5), 502 (11), 533 (9), 539 (2) and 893 (2);
 the old \emph{pmp} generator with the same seeds and trap harness kills none of them. The kills follow the entries: 502 dies on all 11
 programs that arm entry~4, 533 on 9 of 12 that arm entry~3, 446 only on programs that arm entry~2, 539 only on readback programs.
