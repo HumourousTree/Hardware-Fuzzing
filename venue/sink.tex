@@ -40,7 +40,9 @@ for the old breakpoint setup on the same seed; the variants that the sinks of th
 and user-mode NAPOT ranges) kill four more, each on exactly the programs with that variant. Fourteen survivors in the compressed-instruction expander have as sinks the expansions of compressed loads, stores and
 \code{c.addi4spn}, which no generator ever emitted (all address memory through one data pointer, never a valid compressed base); a block
 that does kills 9 of them, the old setup none. In Rocket's instruction buffer, three survivors no pool had killed have as sinks the fetch-fault bits of an instruction's halves; no generator ever split an instruction across a PMP boundary, and one that does kills all three on every such program, the PMP generator none. Isolating one compare or min/max kills 3 more. In all, 56 survivors fall. The sink names both the state to drive and the point at which
-to observe it. A language model given the same netlist diffs wrote 17 valid templates and killed none. Along the way, the programs the
+to observe it. Continued past the sink to the core outputs that the rest of the chip reads, the same query proves 30 BOOM survivors
+unkillable in seconds each, among them 14 in a debug memory nothing reads. A module-level formal proof settles none of them. A
+language model given the same netlist diffs wrote 17 valid templates and killed none. Along the way, the programs the
 gate rejected exposed the root cause of a long-filtered BOOM division discrepancy: its divider ignores static rounding modes. The
 filter was hiding bugs: with divisions and square roots in the dynamic mode, 12 of the 16 survivors in the divider die, 7 of them
 only on programs with the square roots or double divisions that no BOOM program had contained.
