@@ -220,7 +220,7 @@ Rocket & instruction buffer & 29 & \emph{pmps} & 4 (3) & \emph{pmpx}: 0 & 0 & 30
 BOOM & FP conversion flags & 34 & \emph{fcvx} & 6 (6) & \emph{setupfp}: 0 & 0 & 38 survivors: 0\\
 BOOM & FP rounding, division & 34 & \emph{fflx}, \emph{fflxd} & 9 (9) & \emph{setupfp}: 0 & 5; 1 & second seed: 7 of 8\\
 BOOM & FP compare, min/max & 38 & \emph{fcmpx} & 3 (3) & \emph{setupfp}: 0 & 0 & 12 survivors: 0; seeds 2, 3: 2 of 3 each\\
-BOOM & speculation recovery & 19 & \emph{specx} & 1 (1) & setup: 0 & 0 & 12 survivors: 0; second seed: same\\
+BOOM & speculation recovery & 19 & \emph{specx} & 1 (1) & setup: 0 & 0 & 12 survivors: 0; seeds 2, 3: same\\
 \midrule
 all & & & & 63 (57) & & &\\
 \bottomrule
@@ -299,10 +299,11 @@ faulting packet's first instruction traps first. The nine branch-predictor-metad
 
 \paragraph*{Speculation recovery} \emph{specx} (seed 65, none dropped) kills one of the 19 speculation survivors: 861 dies on 12 of
 80 programs. In it, snapshot 2's entry for \code{x7} is loaded from snapshot 5's entry for \code{x23}, so a mispredicted tag-2 branch
-restores \code{x7} to a stale register. The setup control, whose branches resolve one at a time, kills 861 on none of 80. On a
-second seed \emph{specx} kills it on 8, and none of 12 other survivors. 861 now leaves its module on 13 programs, against none of 40
+restores \code{x7} to a stale register. The setup control, whose branches resolve one at a time, kills 861 on none of 80. On two
+more seeds \emph{specx} kills it on 8 and 7, and none of 12 other survivors. 861 now leaves its module on 13 programs, against none of 40
 before. The other snapshot mutants are activated on every program but never propagate. BOOM allocates the lowest free tag, so a
-snapshot of tag~5 or 7 is read only when that many older branches are still in flight.
+snapshot of tag~5 or 7 is read only when that many older branches are still in flight. A variant that puts the taken branch at depth
+5--7 kills none of them, and none propagates; whether those branches hold tags 5--7 needs a waveform.
 
 In all, 57 survivors on the two cores fall to stimulus written from their sinks.
 
