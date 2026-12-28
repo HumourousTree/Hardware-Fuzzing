@@ -66,11 +66,15 @@ can reach, and that is a forward-cone query on the netlist.
 \item \emph{Diagnosis by sink}: a forward-cone query from the mutated wire to the first register, output port or submodule input, run
       on every surviving mutant in seconds (Sec.~\ref{sec:sink}).
 \item \emph{Stimulus written from sinks}, validated on the bug-free cores and Spike with no dropped program: PMP generators that arm,
-      read back and lock any entry, a block for three mstatus fields no generator set, breakpoints of every match type (Rocket), and
-      flag-isolated floating-point conversions and rounding decisions (BOOM) (Sec.~\ref{sec:gen}).
+      read back and lock any entry, a block for three mstatus fields no generator set, breakpoints of every match type, compressed
+      loads and stores, instructions that straddle a PMP boundary (Rocket), and flag-isolated floating-point conversions and
+      rounding decisions (BOOM) (Sec.~\ref{sec:gen}). Together they kill 52 survivors.
 \item \emph{Evidence that the kills follow the diagnosis}: each killed mutant dies only on programs that touch its sink, same-seed
-      controls with the previous generators kill none of them, and a run over all 134 Rocket survivors kills nothing unexplained
-      (Sec.~\ref{sec:eval}).
+      controls with the previous generators kill none of them, and runs over survivors outside each target group kill nothing
+      unexplained (Sec.~\ref{sec:eval}).
+\item \emph{What a known-issue filter hides}: the BOOM division mismatch that fuzzers filter out is the divider ignoring static
+      rounding modes; divisions written in the dynamic mode keep the programs valid and kill 12 of the 16 survivors in the divider,
+      7 of them only with the instructions the filter removed (Sec.~\ref{sec:fdiv}).
 \item \emph{A negative baseline}: a language model given the same diffs names the right unit but not the setup that reaches the sink
       (Sec.~\ref{sec:llm}).
 \end{itemize}
@@ -295,7 +299,9 @@ human-written, validated stimulus at what survives.
 
 \section{Conclusion}
 The name of an injected bug tells which wires were swapped; its sink tells what to drive and where to look. Generators written from
-sinks kill 52 survivors that a strong campaign left alive, each only on the programs that reach its sink.
+sinks kill 52 survivors that a strong campaign left alive, each only on the programs that reach its sink. A filter that removes
+the instructions a core gets wrong removes the bugs behind them too: rewriting BOOM's divisions instead of dropping them kills 7
+divider survivors no filtered pool could reach. Fuzzers should report such filters with their results.
 
 \begin{thebibliography}{99}\footnotesize\setlength{\itemsep}{0pt}
 \bibitem{encarsia} M.~B\"olcskei, F.~Solt, K.~Ceesay-Seitz, K.~Razavi, ``Encarsia: Evaluating CPU fuzzers via automatic bug injection,'' in \emph{USENIX Security}, 2025.
