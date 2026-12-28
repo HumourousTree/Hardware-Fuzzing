@@ -59,7 +59,7 @@ benchmark, where DifuzzRTL, ProcessorFuzz and Cascade have per-bug results, Benc
 ProcessorFuzz on Rocket (one bug short of Cascade) and exceeds all three on BOOM; LLM-written generator templates, derived only from measured ISA gaps and validated on the bug-free cores, raise detection to
 \the\numexpr\GenRocketFlashMix+\GenRocketFlashCond\relax{} and \the\numexpr\GenBoomFlashMix+\GenBoomFlashCond\relax{} of 30 and find
 \the\numexpr\GenRocketFlashBeyond+\GenBoomFlashBeyond\relax{} bugs none of the three detects, with a few free-tier requests and minutes
-per bug; setup sequences derived from model checking of never-activated bugs, and instruction kinds no generator emitted, find four bugs no fuzzer had found, for \AccOurs{} of the \AccActivatable{} activatable bugs; each remaining miss is diagnosed. A timing oracle against the bug-free RTL shows that \TimRocketTiming{} of \TimRocketMutants{} surviving Rocket mutants change only timing, and profiles written from each survivor's netlist sink kill 56 more; its cone proves 30 BOOM survivors unkillable.
+per bug; setup sequences derived from model checking of never-activated bugs, and instruction kinds no generator emitted, find four bugs no fuzzer had found, for \AccOurs{} of the \AccActivatable{} activatable bugs; each remaining miss is diagnosed. A timing oracle against the bug-free RTL shows that \TimRocketTiming{} of \TimRocketMutants{} surviving Rocket mutants change only timing, and profiles written from each survivor's netlist sink kill 57 more; its cone proves 30 BOOM survivors unkillable.
 ChipFuzzer reports more (20 per core) with commercial models and 24\,h per bug. Every detection is replayed on its bug-free
 core; these checks exposed five Rocket and BOOM floating-point and CSR behaviours that differ from Spike and would otherwise have been
 reported as bugs, and applied to each program instead of filtering those behaviours they add a BOOM bug none of the three detects
@@ -796,9 +796,9 @@ timing-only, but one makes the ROB miscount retired instructions with every valu
 wire's forward cone to the first register, output or submodule input (its \emph{sink}) puts 13 Rocket survivors in PMP state, where a
 name search finds 6. PMP profiles written from the sinks kill seven, each only on programs touching its entry (the old PMP profile: none).
 mstatus blocks (TVM/SUM/MXR; TSR on BOOM) kill
-three more. On BOOM the largest group's sink is the sticky FP exception flags: a block that clears \code{fflags}, converts one
+three more. On BOOM the largest group's sink is the sticky \code{fflags}: a block that clears them, converts one
 edge-case operand and reads the flags kills 6 of 34 FP survivors, one around a rounding decision
-6 others, dynamic-mode divisions 3, compares and min/max 3; the FP boundary-value profile kills none. Compressed loads and stores, which no
+6 others, dynamic-mode divisions 3, compares 3, stacked branches 1; the FP boundary profile none. Compressed loads and stores, which no
 profile emitted, kill 9 of 14 expander survivors, fetches straddling a PMP boundary 3 in the fetch buffer.  Breakpoints written from the sinks kill 21 of 23
 breakpoint-unit survivors, 16 for the first time. \LlmModel{} templates from 24 survivors' diffs kill none. Followed to
 the core outputs the SoC reads, the cone proves 30 BOOM survivors unkillable; of 154 unkilled mix-ups it proves 56, formal equivalence 27.

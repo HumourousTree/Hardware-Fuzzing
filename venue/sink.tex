@@ -39,7 +39,7 @@ from the sinks (every match type, sub-dword and range addresses, execute breakpo
 for the old breakpoint setup on the same seed; the variants that the sinks of the rest call for (range execute breakpoints, 4-byte
 and user-mode NAPOT ranges) kill four more, each on exactly the programs with that variant. Fourteen survivors in the compressed-instruction expander have as sinks the expansions of compressed loads, stores and
 \code{c.addi4spn}, which no generator ever emitted (all address memory through one data pointer, never a valid compressed base); a block
-that does kills 9 of them, the old setup none. In Rocket's instruction buffer, three survivors no pool had killed have as sinks the fetch-fault bits of an instruction's halves; no generator ever split an instruction across a PMP boundary, and one that does kills all three on every such program, the PMP generator none. Isolating one compare or min/max kills 3 more. In all, 56 survivors fall. The sink names both the state to drive and the point at which
+that does kills 9 of them, the old setup none. In Rocket's instruction buffer, three survivors no pool had killed have as sinks the fetch-fault bits of an instruction's halves; no generator ever split an instruction across a PMP boundary, and one that does kills all three on every such program, the PMP generator none. Isolating one compare or min/max kills 3 more, and branches that wait together on one division kill a rename-snapshot survivor. In all, 57 survivors fall. The sink names both the state to drive and the point at which
 to observe it. Continued past the sink to the core outputs that the rest of the chip reads, the same query proves 30 BOOM survivors
 unkillable in seconds each, among them 14 in a debug memory nothing reads. A module-level formal proof settles none of them. A
 language model given the same netlist diffs wrote 17 valid templates and killed none. Along the way, the programs the
@@ -71,7 +71,7 @@ can reach, and that is a forward-cone query on the netlist.
 \item \emph{Stimulus written from sinks}, validated on the bug-free cores and Spike with no dropped program: PMP generators that arm,
       read back and lock any entry, a block for three mstatus fields no generator set, breakpoints of every match type, compressed
       loads and stores, instructions that straddle a PMP boundary (Rocket), and flag-isolated floating-point conversions,
-      rounding decisions and compares (BOOM) (Sec.~\ref{sec:gen}). Together they kill 56 survivors.
+      rounding decisions and compares, and stacked unresolved branches (BOOM) (Sec.~\ref{sec:gen}). Together they kill 57 survivors.
 \item \emph{Evidence that the kills follow the diagnosis}: each killed mutant dies only on programs that touch its sink, same-seed
       controls with the previous generators kill none of them, and runs over survivors outside each target group kill nothing
       unexplained (Sec.~\ref{sec:eval}).
@@ -182,6 +182,13 @@ into the data region and follows it with one to three compressed loads or stores
 instruction lies wholly inside or outside it. \emph{pmps} adds, in 70\% of those regions, three \code{c.nop} that put a 32-bit
 instruction 2 bytes before the region: only its upper half is denied, and fetching it raises an access fault on the instruction.
 
+\paragraph*{Stacked branches (BOOM)} Nineteen survivors have sinks in speculation-recovery state: the rename map's per-branch
+snapshots, the busy table, the branch-killable queues' valids and masks, the tag allocator and the mispredict masks. A snapshot is
+read only when its branch mispredicts with older branches unresolved and registers renamed in between. Random branches resolve one
+at a time. \emph{specx} starts a \code{divu} whose quotient the generator knows. Then come 4--10 forward branches on bits of it,
+which all wait for the division. One, at a random depth, is taken; an unseen forward branch is predicted not taken. Renamed writes
+sit between the branches, and every register written is stored at the end.
+
 \paragraph*{Compares and moves (BOOM)} \emph{fcmpx} loads two operands from the FP edge values (the second often equal to the
 first or its negation), clears \code{fflags}, runs one compare, min/max, sign injection, \code{fclass} or precision conversion and
 stores both the result, moved to an integer register, and the flags.
@@ -213,8 +220,9 @@ Rocket & instruction buffer & 29 & \emph{pmps} & 4 (3) & \emph{pmpx}: 0 & 0 & 30
 BOOM & FP conversion flags & 34 & \emph{fcvx} & 6 (6) & \emph{setupfp}: 0 & 0 & 38 survivors: 0\\
 BOOM & FP rounding, division & 34 & \emph{fflx}, \emph{fflxd} & 9 (9) & \emph{setupfp}: 0 & 5; 1 & second seed: 7 of 8\\
 BOOM & FP compare, min/max & 38 & \emph{fcmpx} & 3 (3) & \emph{setupfp}: 0 & 0 & 12 survivors: 0; seeds 2, 3: 2 of 3 each\\
+BOOM & speculation recovery & 19 & \emph{specx} & 1 (1) & setup: 0 & 0 & 12 survivors: 0; second seed: same\\
 \midrule
-all & & & & 62 (56) & & &\\
+all & & & & 63 (57) & & &\\
 \bottomrule
 \end{tabular}
 \end{table*}
@@ -289,7 +297,14 @@ straddling into an invalid page do not kill them, and the bit presumably never r
 faulting packet's first instruction traps first. The nine branch-predictor-metadata mutants change at most timing. On 30 other survivors drawn at random,
 \emph{pmps} kills only three that earlier pools already kill (a breakpoint mutant, a PMP target, the walker's PMP copy).
 
-In all, 56 survivors on the two cores fall to stimulus written from their sinks.
+\paragraph*{Speculation recovery} \emph{specx} (seed 65, none dropped) kills one of the 19 speculation survivors: 861 dies on 12 of
+80 programs. In it, snapshot 2's entry for \code{x7} is loaded from snapshot 5's entry for \code{x23}, so a mispredicted tag-2 branch
+restores \code{x7} to a stale register. The setup control, whose branches resolve one at a time, kills 861 on none of 80. On a
+second seed \emph{specx} kills it on 8, and none of 12 other survivors. 861 now leaves its module on 13 programs, against none of 40
+before. The other snapshot mutants are activated on every program but never propagate. BOOM allocates the lowest free tag, so a
+snapshot of tag~5 or 7 is read only when that many older branches are still in flight.
+
+In all, 57 survivors on the two cores fall to stimulus written from their sinks.
 
 \subsection{The rejected programs: BOOM's divider ignores static rounding modes}\label{sec:fdiv}
 All five programs the \emph{fflx} pool rejected differ from Spike in one \code{fdiv.s} result, by one ulp or as the largest finite
@@ -340,7 +355,7 @@ human-written, validated stimulus at what survives.
 
 \section{Conclusion}
 The name of an injected bug tells which wires were swapped; its sink tells what to drive and where to look. Generators written from
-sinks kill 56 survivors that a strong campaign left alive, each only on the programs that reach its sink. A filter that removes
+sinks kill 57 survivors that a strong campaign left alive, each only on the programs that reach its sink. A filter that removes
 the instructions a core gets wrong removes the bugs behind them too: rewriting BOOM's divisions instead of dropping them kills 7
 divider survivors no filtered pool could reach. Fuzzers should report such filters with their results. The cone
 continued to the outputs that the rest of the chip reads shows that 30 BOOM survivors cannot be killed at all.
