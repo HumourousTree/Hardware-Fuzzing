@@ -167,8 +167,9 @@ invisible & \TimBoomNone\\
 \end{table}
 Table~\ref{tab:boom} shows the \TimBoomMutants{} BOOM survivors. Only \TimBoomTiming{} is timing-only. Half of the survivors sit in
 floating-point units (conversion, rounding, fused multiply-add, division), 14 in the reorder buffer's debug instruction memory, which
-only the commit trace reads, and 6 in integer multiply and divide. An out-of-order core hides latency that an in-order one exposes, so
-the contrast is plausible; the BOOM survivors are a stimulus question, not an oracle one. (A companion study~\cite{sinkpaper} shows
+nothing reads (its wrapper has no output port), and 6 in integer multiply and divide. A structural check of the whole SoC shows
+that 30 BOOM survivors, these 14 among them, reach no core output that the rest of the chip reads; no program can kill them. An out-of-order core hides latency that an in-order one exposes, so
+the contrast is plausible. The other BOOM survivors are a stimulus question, not an oracle one. (A companion study~\cite{sinkpaper} shows
 that many of the floating-point ones only change exception flags, which are sticky, and kills them by isolating the flags around each
 conversion. Of the eight BOOM mix-ups that the earlier pools never activated, six sit in the divider and its multiplier: no
 BOOM pool had a square root or \code{fdiv.d},

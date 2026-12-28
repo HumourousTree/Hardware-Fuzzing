@@ -64,7 +64,8 @@ can reach, and that is a forward-cone query on the netlist.
 \paragraph*{Contributions}
 \begin{itemize}
 \item \emph{Diagnosis by sink}: a forward-cone query from the mutated wire to the first register, output port or submodule input, run
-      on every surviving mutant in seconds (Sec.~\ref{sec:sink}).
+      on every surviving mutant in seconds (Sec.~\ref{sec:sink}). Continued to the core outputs that the SoC reads, the same query
+      proves 30 BOOM survivors unkillable, none of which formal equivalence proved.
 \item \emph{Stimulus written from sinks}, validated on the bug-free cores and Spike with no dropped program: PMP generators that arm,
       read back and lock any entry, a block for three mstatus fields no generator set, breakpoints of every match type, compressed
       loads and stores, instructions that straddle a PMP boundary (Rocket), and flag-isolated floating-point conversions,
@@ -94,6 +95,24 @@ inputs to its outputs, a submodule instance's input ports are sinks named \code{
 right-hand side to the left. A breadth-first search from the buggy wire stops at flip-flop inputs (and the input of a process
 register), at output ports and at submodule inputs; these are the sinks. A buggy wire that is itself an output is its own sink. The
 query takes seconds for all mutants of a core.
+
+\paragraph*{Beyond the sink} The same search can keep going. It runs through registers and memories (a write reaches every read of
+the memory), into each submodule through a summary of which outputs each input reaches, and up through every instance of the mutated
+module to the core's ports. Outside the core it runs on the whole SoC, from the same Verilog: a core output counts as read if it
+reaches the chip's ports, a blackbox, a print cell or any input of the core. Bits are merged and every cell input reaches every
+output, so the query over-approximates. One answer is therefore sound: a mutant that reaches no read core output computes the
+reference's outputs on every program. Over all 828 Rocket and 906 BOOM factory mix-ups (about a second each), none of the 393 that a
+program kills is flagged. 30 of the 136 BOOM survivors are flagged:
+\begin{itemize}
+\item 14 sit in the reorder buffer's debug instruction memory, whose wrapper has no output port.
+\item 12 corrupt a micro-op tag bit (\code{fp_val}, \code{is_amo}, \code{mem_signed}) on a port that the receiving module never
+      reads.
+\item One corrupts the FP pipeline's debug write-back, and one the micro-op's fence bit on the LSU request, which the LSU never
+      reads.
+\item Two never leave their module.
+\end{itemize}
+One Rocket survivor is flagged. The module-level formal equivalence check proved none of the 30, since they do differ at their
+module's ports. No stimulus can kill them, and they belong out of the denominator.
 
 \begin{table}[t]
 \centering\scriptsize\setlength{\tabcolsep}{2pt}
@@ -304,7 +323,8 @@ difference unless it is reset and read around the instruction under test. The sa
 
 \paragraph*{Limitations} The generators were written after the diagnosis and validated on the same survivors; the controls, the
 per-entry correlations and the specificity run are our evidence that the kills come from the diagnosed mechanism and not from more
-programs. Sinks are intra-module; masking downstream needs the propagation monitors.
+programs. Sinks are intra-module. The cone to the core's read outputs proves 31 survivors unkillable, but for the others
+masking downstream needs the propagation monitors.
 
 \paragraph*{Related work} Coverage-guided fuzzers~\cite{difuzzrtl,processorfuzz,thehuzz,rfuzz} steer towards coverage points;
 BMCFuzz~\cite{bmcfuzz} solves for them with bounded model checking. Mutation-based test generation solves reach, infect and propagate
@@ -316,7 +336,8 @@ human-written, validated stimulus at what survives.
 The name of an injected bug tells which wires were swapped; its sink tells what to drive and where to look. Generators written from
 sinks kill 56 survivors that a strong campaign left alive, each only on the programs that reach its sink. A filter that removes
 the instructions a core gets wrong removes the bugs behind them too: rewriting BOOM's divisions instead of dropping them kills 7
-divider survivors no filtered pool could reach. Fuzzers should report such filters with their results.
+divider survivors no filtered pool could reach. Fuzzers should report such filters with their results. The cone
+continued to the outputs that the rest of the chip reads shows that 30 BOOM survivors cannot be killed at all.
 
 \begin{thebibliography}{99}\footnotesize\setlength{\itemsep}{0pt}
 \bibitem{encarsia} M.~B\"olcskei, F.~Solt, K.~Ceesay-Seitz, K.~Razavi, ``Encarsia: Evaluating CPU fuzzers via automatic bug injection,'' in \emph{USENIX Security}, 2025.
