@@ -264,7 +264,8 @@ pool (seed 49, 79 programs, 22 with a division or square root) kills 9, every ki
 root; \emph{fflx} on the same seed, whose only divisions are 12 \code{fdiv.s}, kills 2 of them. The other 7 die only with the
 removed instructions: two (the unit's destination register and the square root's valid signal) hang on exactly the 10
 programs with a square root, two decoder mutants die on exactly the 4 with \code{fsqrt.s}, one on exactly the 8 with
-\code{fdiv.d}. They were survivors of the filter, not of the generators.
+\code{fdiv.d}. On a second seed the same 9 die with the same pattern, and one more on a program with \code{fdiv.d}. They
+were survivors of the filter, not of the generators.
 
 \section{Can a Language Model Read the Diff?}\label{sec:llm}
 To test whether the step from diff to stimulus can be automated, we gave \code{gemini-3.5-flash-lite} the diff of 24 seeded-random

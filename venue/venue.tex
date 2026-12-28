@@ -266,7 +266,10 @@ behaviours; a fuzzer without these gates reports them as bugs.
 %% =====================================================================
 \paragraph*{Recommendations for injected-bug benchmarks} Ship every bug with (i) an activatability verdict under simulation
 semantics, (ii) an equivalence verdict, and (iii) whether its effect is architectural or timing-only; report scores on the
-activatable, architecturally visible subset.
+activatable, architecturally visible subset. Fuzzers, in turn, should report their known-issue filters as part of the
+configuration: removing an instruction the reference model and the core disagree on also removes every bug behind it. On BOOM,
+writing divisions in the dynamic mode instead of removing them keeps the programs valid and kills 7 divide-unit mutants that
+no filtered pool could reach.
 
 \paragraph*{Threats} The remedies were written after the diagnosis of misses on this benchmark, so their published-bug counts are not
 blind; the held-out mutants (Sec.~\ref{sec:heldout}) are the evidence that they generalise. Budgets are smaller than the published
