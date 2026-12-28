@@ -31,7 +31,7 @@ the state the change can reach. On 134 Rocket mix-ups that survive a strong rand
 that concern physical memory protection; their sinks put 13 in PMP state. Generators written from the sinks alone, which arm any
 PMP entry, read configurations back and lock entries, kill seven survivors that no earlier program killed, each only on the programs
 that touch the entry field its sink names, while the old PMP generator kills none of five of them in 240 programs. From the same
-list, a block for three mstatus fields that no generator set kills two more. On BOOM, the sinks of the largest group of survivors are
+list, a block for three mstatus fields that no generator set kills two more, and a block for a fourth, TSR, one more on BOOM. On BOOM, the sinks of the largest group of survivors are
 the floating-point exception flags, which are sticky: a block that clears the flags, converts one edge-case operand and reads the
 flags at once kills 6 of 34 floating-point survivors, and a block that does the same around one rounding decision kills 6 others,
 where the existing boundary-value generator kills none on the same seed. On Rocket's 23 breakpoint-unit survivors, breakpoints written
@@ -39,7 +39,7 @@ from the sinks (every match type, sub-dword and range addresses, execute breakpo
 for the old breakpoint setup on the same seed; the variants that the sinks of the rest call for (range execute breakpoints, 4-byte
 and user-mode NAPOT ranges) kill four more, each on exactly the programs with that variant. Fourteen survivors in the compressed-instruction expander have as sinks the expansions of compressed loads, stores and
 \code{c.addi4spn}, which no generator ever emitted (all address memory through one data pointer, never a valid compressed base); a block
-that does kills 9 of them, the old setup none. In Rocket's instruction buffer, three survivors no pool had killed have as sinks the fetch-fault bits of an instruction's halves; no generator ever split an instruction across a PMP boundary, and one that does kills all three on every such program, the PMP generator none. In all, 52 survivors fall. The sink names both the state to drive and the point at which
+that does kills 9 of them, the old setup none. In Rocket's instruction buffer, three survivors no pool had killed have as sinks the fetch-fault bits of an instruction's halves; no generator ever split an instruction across a PMP boundary, and one that does kills all three on every such program, the PMP generator none. In all, 53 survivors fall. The sink names both the state to drive and the point at which
 to observe it. A language model given the same netlist diffs wrote 17 valid templates and killed none. Along the way, the programs the
 gate rejected exposed the root cause of a long-filtered BOOM division discrepancy: its divider ignores static rounding modes. The
 filter was hiding bugs: with divisions and square roots in the dynamic mode, 12 of the 16 survivors in the divider die, 7 of them
@@ -68,7 +68,7 @@ can reach, and that is a forward-cone query on the netlist.
 \item \emph{Stimulus written from sinks}, validated on the bug-free cores and Spike with no dropped program: PMP generators that arm,
       read back and lock any entry, a block for three mstatus fields no generator set, breakpoints of every match type, compressed
       loads and stores, instructions that straddle a PMP boundary (Rocket), and flag-isolated floating-point conversions and
-      rounding decisions (BOOM) (Sec.~\ref{sec:gen}). Together they kill 52 survivors.
+      rounding decisions (BOOM) (Sec.~\ref{sec:gen}). Together they kill 53 survivors.
 \item \emph{Evidence that the kills follow the diagnosis}: each killed mutant dies only on programs that touch its sink, same-seed
       controls with the previous generators kill none of them, and runs over survivors outside each target group kill nothing
       unexplained (Sec.~\ref{sec:eval}).
@@ -132,7 +132,8 @@ writes a random legal configuration instead of 0.
 
 \paragraph*{mstatus (Rocket)} The sinks of the remaining CSR-file survivors include TVM, SUM and MXR, which no generator set and which
 matter only to S-mode. \emph{mstx} sets a subset in machine mode, does one to three random CSR writes or reads, reads mstatus back
-masked to these bits and clears them.
+masked to these bits and clears them. On BOOM, survivor 670 replaces the reset term of TSR's update by bit 42 of the CSR write
+data; \emph{tsrx} sets TSR, does random CSR writes, reads TSR back and clears it.
 
 \paragraph*{Flag isolation (BOOM)} Each \emph{fcvx} block clears \code{fflags}, runs one conversion with a static rounding mode on an
 edge operand ($\pm(N+f)$ or $N$ moved by up to three ulps, $N$ among $2^{31}{-}1$, $2^{31}$, $2^{32}$, $2^{63}$, $2^{64}$ and $2^k$;
@@ -176,13 +177,14 @@ core & sink group & survivors & generator & killed (new) & control & dropped & e
 \midrule
 Rocket & PMP state & 13 & \emph{pmpx}, \emph{pmpl} & 7 (7) & \emph{pmp}: 0 of 5, 240 programs & 0 & 134 survivors: none unexplained\\
 Rocket & mstatus TVM, SUM, MXR & 12 & \emph{mstx} & 2 (2) & --- & 0 & each only where its field is set\\
+BOOM & mstatus TSR & 3 & \emph{tsrx} & 1 (1) & setup: 0 & 0 & 12 survivors: 0; second seed: same\\
 Rocket & breakpoint unit & 23 & \emph{trigx}, \emph{trigx2} & 21 (16) & setup: 5 & 0; 7, 11 & 45 survivors: 0\\
 Rocket & compressed expander & 14 & \emph{rvcx} & 9 (9) & setup: 0 & 0 & 30 survivors: 0; second seed: same 9\\
 Rocket & instruction buffer & 29 & \emph{pmps} & 4 (3) & \emph{pmpx}: 0 & 0 & 30 survivors: none unexplained; second seed: same 4\\
 BOOM & FP conversion flags & 34 & \emph{fcvx} & 6 (6) & \emph{setupfp}: 0 & 0 & 38 survivors: 0\\
 BOOM & FP rounding, division & 34 & \emph{fflx}, \emph{fflxd} & 9 (9) & \emph{setupfp}: 0 & 5; 1 & second seed: 7 of 8\\
 \midrule
-all & & & & 58 (52) & & &\\
+all & & & & 59 (53) & & &\\
 \bottomrule
 \end{tabular}
 \end{table*}
@@ -202,7 +204,8 @@ breakpoint mutants that the timing pool had already killed, and three harness ef
 the same instruction-buffer cell, whose sink is the exception bit of an instruction's second half). Nothing else.
 
 \paragraph*{mstatus} On 80 programs over the 12 CSR-file survivors, \emph{mstx} kills 472 (TVM, 11 programs) and 554 (SUM, 4),
-each only on programs that set that field, and none of the other ten.
+each only on programs that set that field, and none of the other ten. On BOOM's three CSR-file survivors, \emph{tsrx}
+kills 670 on 21 programs (25 on a second seed), each with a TSR block; the setup profile on the same seed kills none.
 
 \paragraph*{Floating point (BOOM)} On the 34 floating-point survivors (80 programs each, seed 40), \emph{fcvx} kills six: 253 (9
 programs), 248 (5), 493 (2), 245, 247 and 509 (1 each). The FP boundary-value generator \emph{setupfp}, with the same setup and seed
@@ -251,7 +254,7 @@ straddling into an invalid page do not kill them, and the bit presumably never r
 faulting packet's first instruction traps first. The nine branch-predictor-metadata mutants change at most timing. On 30 other survivors drawn at random,
 \emph{pmps} kills only three that earlier pools already kill (a breakpoint mutant, a PMP target, the walker's PMP copy).
 
-In all, 52 survivors on the two cores fall to stimulus written from their sinks.
+In all, 53 survivors on the two cores fall to stimulus written from their sinks.
 
 \subsection{The rejected programs: BOOM's divider ignores static rounding modes}\label{sec:fdiv}
 All five programs the \emph{fflx} pool rejected differ from Spike in one \code{fdiv.s} result, by one ulp or as the largest finite
@@ -301,7 +304,7 @@ human-written, validated stimulus at what survives.
 
 \section{Conclusion}
 The name of an injected bug tells which wires were swapped; its sink tells what to drive and where to look. Generators written from
-sinks kill 52 survivors that a strong campaign left alive, each only on the programs that reach its sink. A filter that removes
+sinks kill 53 survivors that a strong campaign left alive, each only on the programs that reach its sink. A filter that removes
 the instructions a core gets wrong removes the bugs behind them too: rewriting BOOM's divisions instead of dropping them kills 7
 divider survivors no filtered pool could reach. Fuzzers should report such filters with their results.
 
